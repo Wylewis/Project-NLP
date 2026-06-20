@@ -1,0 +1,118 @@
+import json
+
+from datasets import Dataset, DatasetDict
+
+import config
+
+HF_DATASET_DIR = config.DATA_DIR / "hf_dataset"
+
+
+def load_split(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def to_hf_dataset(rows):
+    return Dataset.from_list(
+        [
+            {
+                "id": r["id"],
+                "context": r["context"],
+                "question": r["question"],
+                "answers": {
+                    "text": r["answers"]["text"],
+                    "answer_start": r["answers"]["answer_start"],
+                },
+            }
+            for r in rows
+        ]
+    )
+
+
+DATASET_CARD = """---
+language: es
+license: other
+task_categories:
+- question-answering
+pretty_name: El Deber QA (Bolivia)
+---
+
+# El Deber QA — Preguntas y respuestas extractivas de noticias bolivianas
+
+> **Uso restringido.** Generado a partir de un corpus de El Deber (eldeber.com.bo)
+> distribuido únicamente con fines académicos. **No redistribuir públicamente.**
+> Este repositorio de dataset debe mantenerse **privado/gated** en Hugging Face.
+
+## Resumen
+
+Dataset de QA extractivo (estilo SQuAD v1.1) generado sintéticamente con un LLM
+(`mistralai/mistral-nemo` vía OpenRouter) sobre artículos de noticias bolivianas
+de El Deber, para un proyecto académico de NLP (curso de Procesamiento de
+Lenguaje Natural).
+
+| Split | Pares |
+|---|---|
+| train | 3880 |
+| validation | 647 |
+| test | 648 |
+| **Total** | **5175** |
+
+Split realizado a **nivel artículo** (un mismo artículo nunca aparece en dos
+splits distintos), para evitar fuga de información.
+
+## Esquema
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | string | `{article_id}_{índice}` |
+| `context` | string | Cuerpo completo del artículo |
+| `question` | string | Pregunta generada |
+| `answers.text` | list[string] | Respuesta (1 elemento, formato SQuAD) |
+| `answers.answer_start` | list[int] | Posición de inicio en `context` |
+
+Todas las respuestas son **substrings literales exactos** de `context`, verificado
+programáticamente al 100% (incluye chequeo de límites de palabra, no solo
+substring crudo — ver metodología).
+
+## Metodología y calidad real (no estimada)
+
+- **Generación**: muestreo estratificado por categoría de 2000 artículos,
+  3 preguntas/artículo solicitadas al LLM. De ~6000 pares candidatos, **5175
+  aceptados** (≥5000 mínimo, cerca del objetivo de 6000) tras descartar pares
+  no-extractivos.
+- **Bug corregido**: 79/5175 pares (1.5%) tenían el span de respuesta cortado a
+  mitad de palabra (ej. "el 22 de marzo" dentro de "del 22 de marzo"); se
+  repararon extendiendo el span a límites de palabra, sin descartar ninguno.
+- **Revisión de calidad** sobre una muestra de 300 pares (automatizada vía
+  LLM-as-judge, **no es revisión humana real** — documentado así para
+  transparencia): `correcta`=95.0%, `extractiva`=100%, `pregunta_clara`=99.3%.
+
+## Procedencia
+
+Artículos extraídos de eldeber.com.bo con fines académicos. El contenido de los
+artículos es propiedad de El Deber; este dataset hereda esa restricción de uso.
+"""
+
+
+def main():
+    train = to_hf_dataset(load_split(config.QA_TRAIN))
+    val = to_hf_dataset(load_split(config.QA_VAL))
+    test = to_hf_dataset(load_split(config.QA_TEST))
+
+    ds = DatasetDict({"train": train, "validation": val, "test": test})
+
+    HF_DATASET_DIR.mkdir(parents=True, exist_ok=True)
+    ds.save_to_disk(str(HF_DATASET_DIR))
+    (HF_DATASET_DIR / "README.md").write_text(DATASET_CARD, encoding="utf-8")
+
+    print(ds)
+    print(f"\nGuardado en {HF_DATASET_DIR}")
+    print("\nPara subirlo a Hugging Face Hub (requiere HF_TOKEN, repo PRIVADO):")
+    print(
+        '  from datasets import load_from_disk\n'
+        f'  ds = load_from_disk("{HF_DATASET_DIR}")\n'
+        '  ds.push_to_hub("usuario/eldeber-qa", private=True, token="<tu HF_TOKEN>")'
+    )
+
+
+if __name__ == "__main__":
+    main()

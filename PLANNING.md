@@ -320,12 +320,12 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 >   colaboradores) a decidir en el momento de publicarla en FASE 7/8, evaluando si las
 >   citas que devuelve (fragmentos cortos) son aceptables o conviene restringir acceso.
 
-- [ ] **Dataset QA (SQuAD)** → Hugging Face Datasets, repositorio **privado/gated** (`usuario/eldeber-qa`).
-- [ ] **(Opcional) Lector** → HF Hub, privado/gated (`usuario/eldeber-qa-xlm-roberta`).
-- [ ] **Pipeline RAG** en GitHub, repo **privado** (o público sin datos) con README de reproducción (pasos `uv`).
-- [ ] **Demo Gradio** en Hugging Face Spaces (visibilidad a confirmar antes de publicar).
-- [ ] **Informe técnico**: completar `proyecto_final.md` con resultados reales + tabla RAGAS.
-- [ ] **Presentación** 15 min + demo en vivo.
+- [x] **Dataset QA (SQuAD)** → preparado localmente en formato HF (`src/prepare_hf_dataset.py` → `data/hf_dataset/` + tarjeta de dataset). **No subido**: no hay `HF_TOKEN` disponible en este entorno. Comando exacto de `push_to_hub(..., private=True)` documentado en el script y en `README.md` para que el usuario lo suba cuando tenga su token.
+- [ ] **(Opcional) Lector** fine-tuneado → no implementado (FASE 3 opcional tampoco se hizo).
+- [x] **Pipeline RAG**: código completo y comiteado en git **local** (sin remoto de GitHub — decisión explícita del usuario en esta sesión). `README.md` con instrucciones de reproducción (`uv sync`, variables de entorno, orden de scripts por fase) ya escrito.
+- [ ] **Demo Gradio** en Hugging Face Spaces — no desplegado (requiere cuenta/token HF y decisión de visibilidad). Demo local validado end-to-end en FASE 7.
+- [x] **Informe técnico**: `proyecto_final.md` no existía en el proyecto (buscado y confirmado ausente) → se escribió `INFORME.md` desde cero con resultados reales de todas las fases + tabla RAGAS.
+- [ ] **Presentación** 15 min + demo en vivo — pendiente, a cargo del usuario (no automatizable).
 
 ---
 
