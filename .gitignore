@@ -1,0 +1,25 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets
+.env
+
+# Dataset original — propiedad de El Deber, uso académico, no redistribuir (ver README)
+eldeber-dataset/*.jsonl
+eldeber-dataset/*.csv
+eldeber-dataset/.Rhistory
+
+# Artefactos generados pesados (no versionar)
+data/faiss_index/
+data/chunks_ner.jsonl
+data/qa_*.json
+notebooks/validacion_humana.csv
+

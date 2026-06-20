@@ -1,0 +1,321 @@
+# PLANNING — El Deber NLP Suite (QA + RAG)
+
+> **Para Claude Code.** Documento de ejecución técnico. Fuente de alcance: `proyecto_final.md`.
+> Trabaja **fase por fase**, en orden. No avances de fase sin cumplir sus **criterios de aceptación**.
+> Al terminar cada fase: marca los checkboxes, imprime los conteos verificados y haz `git commit`.
+
+---
+
+## 0. Datos reales del dataset (confirmados por README)
+
+> ⚠️ Estos valores **sobrescriben** los del `proyecto_final.md` (que tenía cifras estimadas distintas).
+
+| Métrica | Valor real |
+|---|---|
+| Artículos únicos | **11 561** |
+| Chunks RAG ya generados | **18 491** |
+| Rango fechas | 2020-06-17 → 2026-02-28 |
+| Palabras totales | 6 298 430 |
+| Idioma | es-BO |
+
+**Hecho clave:** `eldeber_chunks.jsonl` **YA EXISTE** (chunks ~500 palabras, overlap 100). **NO regenerar chunks.** Solo falta **enriquecerlos con NER**.
+
+### Archivos del dataset (en `eldeber-dataset/`)
+- `eldeber_dataset.jsonl` — 1 artículo/línea, texto completo + metadatos.
+- `eldeber_dataset.csv` — igual, tabular (tags separados por `|`).
+- `eldeber_chunks.jsonl` — fragmentos para RAG (sin NER aún).
+- `samples/` — primeras 5 filas de cada archivo.
+
+### Esquema artículo (`eldeber_dataset.jsonl`)
+`id` · `url` · `title` · `subtitle` · `date` · `author` · `category` · `category_label` · `body` · `tags[]` · `word_count` · `char_count`
+
+### Esquema chunk (`eldeber_chunks.jsonl`)
+`chunk_id` (`{article_id}_{chunk_index}`) · `article_id` · `url` · `title` · `date` · `category` · `author` · `chunk_index` · `total_chunks` · `text`
+
+> **Para QA** usar `body` de los artículos como contexto.
+> **Para RAG** indexar los chunks (ya traen metadata para citar fuente).
+
+---
+
+## 1. Entorno
+
+**Ruta raíz de trabajo:**
+```
+/home/wylewis/Documents/materias/5toSemestre/NLP
+```
+La carpeta `eldeber-dataset/` ya está descomprimida ahí dentro.
+
+### Estructura objetivo del repo
+
+```
+NLP/
+├── eldeber-dataset/                  # YA EXISTE (no tocar contenido original)
+│   ├── eldeber_dataset.jsonl
+│   ├── eldeber_dataset.csv
+│   ├── eldeber_chunks.jsonl
+│   └── samples/
+├── data/                             # artefactos generados
+│   ├── chunks_ner.jsonl              # chunks + entidades PER/ORG/LOC
+│   ├── qa_all.json                   # ~6000 pares (SQuAD)
+│   ├── qa_train.json                 # 4500
+│   ├── qa_val.json                   # 750
+│   ├── qa_test.json                  # 750 (benchmark RAG)
+│   └── faiss_index/                  # índice + store de chunks
+├── src/
+│   ├── config.py                     # rutas, modelos, constantes
+│   ├── inspect_dataset.py            # FASE 0
+│   ├── enrich_ner.py                 # FASE 1
+│   ├── qa_generate.py                # FASE 2
+│   ├── qa_validate_split.py          # FASE 3
+│   ├── qa_finetune.py                # FASE 3 (opcional)
+│   ├── indexing.py                   # FASE 4
+│   ├── retriever.py                  # FASE 5
+│   ├── rag_pipeline.py               # FASE 6
+│   └── evaluate_ragas.py             # FASE 7
+├── app.py                            # FASE 7 — Gradio
+├── reports/                          # métricas json + tablas
+├── notebooks/                        # validación humana
+├── tests/                            # checks de conteo/formato
+├── .env.example                      # OPENAI_API_KEY, etc.
+├── pyproject.toml
+└── README.md
+```
+
+### Bootstrap
+
+```bash
+cd /home/wylewis/Documents/materias/5toSemestre/NLP
+uv init --no-readme
+uv add transformers datasets
+uv add faiss-cpu rank-bm25 sentence-transformers
+uv add spacy && uv run python -m spacy download es_core_news_lg
+uv add langchain langchain-community langchain-mistralai
+uv add gradio ragas mistralai
+uv add python-dotenv tqdm pandas
+# Llama-3 local (fallback sin costo, ya hay GPU + ollama instalados):
+#   ollama pull llama3
+git init && git add -A && git commit -m "chore: bootstrap entorno"
+```
+
+> **Decisión de modelo LLM:** el entorno no tiene `OPENAI_API_KEY`, pero sí hay
+> **API key de Mistral** (la pondremos en `.env`) y `ollama` instalado localmente
+> con GPU (RTX 3060) como respaldo gratuito. Generación QA (FASE 2) y RAG (FASE 6)
+> usan **Mistral API** por defecto; Ollama/`llama3` queda como fallback local
+> conmutable por `.env`, sin tocar código.
+
+`src/config.py` debe centralizar:
+```python
+DATASET_DIR = "eldeber-dataset"
+ARTICLES = f"{DATASET_DIR}/eldeber_dataset.jsonl"
+CHUNKS    = f"{DATASET_DIR}/eldeber_chunks.jsonl"
+EMBED_MODEL = "intfloat/multilingual-e5-base"
+QA_GEN_MODEL = "mistral-small-latest"   # generación de pares QA (FASE 2)
+RAG_GEN_MODEL = "mistral-small-latest"  # generador de respuestas RAG (FASE 6)
+GEN_MODEL_OLLAMA = "llama3"             # fallback local sin costo (FASE 2/6)
+LLM_PROVIDER = "mistral"                # "mistral" | "ollama" — conmutable por .env
+SPACY_MODEL = "es_core_news_lg"
+TOP_K = 5
+```
+
+---
+
+## FASE 0 — Inspección y verificación del dataset ✅ COMPLETADA
+**Script:** `src/inspect_dataset.py`
+
+- [x] Cargar `eldeber_dataset.jsonl` y `eldeber_chunks.jsonl`.
+- [x] Imprimir: nº artículos, nº chunks, campos presentes, % con fecha/tags, distribución por `category_label`.
+- [x] Validar esquema: que todo artículo tenga `id, body, url, title, date, author, category_label`.
+- [x] Validar que cada chunk referencia un `article_id` existente.
+
+**Criterio de aceptación — verificado:**
+- Artículos = **11 561**. Chunks = **18 491**. ✔
+- 0 chunks huérfanos (article_id sin artículo). ✔
+- Reporte guardado en `reports/dataset_stats.json`. ✔
+
+**Hallazgo no documentado en el README:** `author` falta en **1665 artículos (14.4%)**
+(probablemente notas de agencia/redacción sin firma individual). No es bloqueante:
+tratar `author` como opcional en FASE 6 (citación) — usar `"EL DEBER"` o el slug del
+medio como fallback al construir la cita si `author` viene vacío.
+
+---
+
+## FASE 1 — Enriquecimiento NER de chunks (E3)
+**Script:** `src/enrich_ner.py` · **Entrada:** `eldeber_chunks.jsonl` · **Salida:** `data/chunks_ner.jsonl`
+
+- [ ] Cargar `es_core_news_lg`.
+- [ ] Procesar `text` de cada chunk con `nlp.pipe(..., batch_size=64)` (rápido, por lotes).
+- [ ] Añadir campo `entities = {"PER": [...], "ORG": [...], "LOC": [...]}` (dedup, normalizado a minúsculas para filtrado).
+- [ ] Conservar TODA la metadata original del chunk.
+- [ ] Usar `tqdm`; procesable en CPU.
+
+```python
+import spacy
+nlp = spacy.load("es_core_news_lg")
+doc = nlp(chunk["text"])
+chunk["entities"] = {
+    "PER": sorted({e.text for e in doc.ents if e.label_ == "PER"}),
+    "ORG": sorted({e.text for e in doc.ents if e.label_ == "ORG"}),
+    "LOC": sorted({e.text for e in doc.ents if e.label_ == "LOC"}),
+}
+```
+
+**Criterio de aceptación:**
+- `data/chunks_ner.jsonl` con 18 491 líneas, cada una con clave `entities`.
+- Spot-check: imprimir 3 chunks con entidades no vacías.
+
+---
+
+## FASE 2 — Generación dataset QA (E1)
+**Script:** `src/qa_generate.py` · **Entrada:** artículos (`body`) · **Salida:** `data/qa_all.json` (SQuAD)
+
+- [ ] **Muestreo estratificado por `category_label`**: 2 000 artículos proporcionales a la distribución real.
+- [ ] Para cada artículo, llamar al LLM (**Mistral API** — `mistral-small-latest` — por defecto; fallback `llama3` vía Ollama si no hay API key o se agota cuota) pidiendo **3 pares** QA → ~6 000 pares.
+- [ ] Respuestas **extractivas**: deben ser substring literal de `body`. Calcular `answer_start` con `body.find(answer)`; **descartar** par si no se encuentra.
+- [ ] Guardar en **formato SQuAD v1.1** (con `context = body`, `id`, `question`, `answers:{text, answer_start}`).
+- [ ] Persistencia incremental (append) + reintentos con backoff para no perder progreso ante errores de API.
+
+**SYSTEM prompt:**
+```
+Eres un experto en periodismo boliviano. Dado el siguiente artículo, genera 3
+pares pregunta-respuesta en español. Las respuestas deben ser frases LITERALES
+extraídas del texto (extractivas, copiadas tal cual del artículo).
+Devuelve SOLO JSON válido, sin markdown ni texto adicional:
+[{"question": "...", "answer": "..."}]
+```
+
+**Criterio de aceptación:**
+- ~6 000 pares (mínimo aceptable ≥ 5 000 tras descartar no-extractivos).
+- 100 % de respuestas verificadas como substring de su contexto.
+- `reports/qa_gen_stats.json`: pares generados, descartados, pares/categoría.
+
+---
+
+## FASE 3 — Validación humana + splits (+ fine-tuning opcional) (E2)
+**Script:** `src/qa_validate_split.py`
+
+- [ ] Exportar muestra aleatoria de **300 pares** a `notebooks/validacion_humana.csv` con columnas para marcar (`correcta`, `extractiva`, `pregunta_clara`).
+- [ ] Calcular tasa de calidad sobre la muestra revisada y registrarla en `reports/qa_quality.json`.
+- [ ] **Splits**: train **4 500** / val **750** / test **750** → `qa_train.json`, `qa_val.json`, `qa_test.json`. Split a nivel **artículo** (no permitir el mismo artículo en train y test) para evitar fuga.
+
+### (Opcional/avanzado) `src/qa_finetune.py`
+- [ ] Fine-tune `deepset/xlm-roberta-base-squad2` sobre `qa_train.json` (formato SQuAD).
+- [ ] Early stopping con `qa_val.json`.
+- [ ] Evaluar en `qa_test.json` → métricas **EM** y **F1 token** en `reports/reader_metrics.json`.
+- [ ] (Opcional) Subir a HF Hub.
+
+**Criterio de aceptación:**
+- 3 splits con tamaños exactos (4500/750/750) y **sin solapamiento de artículos**.
+- CSV de validación generado.
+
+---
+
+## FASE 4 — Indexación / Embeddings (E3)
+**Script:** `src/indexing.py` · **Entrada:** `data/chunks_ner.jsonl` · **Salida:** `data/faiss_index/`
+
+- [ ] Embeddings con `intfloat/multilingual-e5-base` (prefijo `passage:` en chunks, `query:` en consultas — requisito del modelo E5).
+- [ ] Construir índice **FAISS** (IndexFlatIP con vectores normalizados → coseno).
+- [ ] Guardar índice + mapping `idx → {chunk_id, text, metadata, entities}` (pickle/json paralelo).
+- [ ] Embeber por lotes con barra de progreso.
+
+**Criterio de aceptación:**
+- Índice persistido y recargable.
+- Búsqueda de prueba: query "elecciones en Bolivia" devuelve 5 chunks coherentes con scores.
+
+---
+
+## FASE 5 — Retriever híbrido + filtro NER (E4)
+**Script:** `src/retriever.py`
+
+- [ ] **BM25** (`rank_bm25`) sobre el texto de todos los chunks (léxico).
+- [ ] **Denso** (FAISS de FASE 4) (semántico).
+- [ ] **Fusión**: normalizar scores y combinar (p. ej. suma ponderada o RRF) → **top-5**.
+- [ ] **Filtro NER**: extraer entidades de la consulta con spaCy; si menciona una entidad, **priorizar/filtrar** chunks cuyo `entities` la contenga (match case-insensitive).
+- [ ] (Opcional) **Reranker** cross-encoder `ms-marco` sobre el top-N antes de cortar a top-5.
+- [ ] API: `retrieve(query: str, k=5) -> list[chunk]`.
+
+**Criterio de aceptación:**
+- Función `retrieve()` operativa para BM25, dense e híbrido (config seleccionable).
+- Demo: consulta con entidad (ej. "Evo Morales") activa el filtro y se nota en los resultados.
+
+---
+
+## FASE 6 — Pipeline RAG + citación (E5)
+**Script:** `src/rag_pipeline.py`
+
+- [ ] Generador: **Mistral API** (`mistral-small-latest`, config por defecto) o **Llama-3 8B vía Ollama** (local, fallback sin costo) — conmutable por `LLM_PROVIDER` en `.env`.
+- [ ] Construir contexto con los top-5 chunks recuperados.
+- [ ] Prompt RAG anti-alucinación + citación obligatoria.
+- [ ] Devolver `{respuesta, fuentes:[{title,date,url,author}]}`.
+- [ ] (Opcional) **Reescritura de consulta** con el LLM antes del retrieval.
+
+**SYSTEM prompt RAG:**
+```
+Eres un asistente de noticias bolivianas. Responde ÚNICAMENTE basándote en los
+fragmentos de noticias proporcionados. Si la respuesta no está en los fragmentos,
+di exactamente: "No encontré información sobre eso en el corpus de El Deber."
+Al final de tu respuesta, cita las fuentes usadas con este formato:
+[Fuente: <título> — <fecha> — <url>]
+```
+
+**Criterio de aceptación:**
+- `answer(query)` devuelve respuesta + cita real (título/fecha/url de chunks usados).
+- Pregunta fuera de corpus → responde la frase de "no encontré información".
+
+---
+
+## FASE 7 — Evaluación RAGAS + Demo Gradio (E6)
+**Scripts:** `src/evaluate_ragas.py` · `app.py`
+
+### RAGAS
+- [ ] Sobre `qa_test.json` (750 pares): generar respuestas RAG y evaluar con RAGAS:
+  - **Faithfulness**, **Answer Relevancy**, **Context Recall**, **Context Precision**.
+- [ ] RAGAS usa un LLM-juez (por defecto asume OpenAI vía `langchain-openai`). Como no hay `OPENAI_API_KEY`, envolver `ChatMistralAI` (`langchain-mistralai`) o el endpoint Mistral como `LangchainLLMWrapper` antes de pasarlo a `evaluate()`.
+- [ ] **Comparar 3 configuraciones** (reusando el retriever conmutable):
+
+| Config | Retriever | Reranker | F1 esperado (ref.) |
+|---|---|---|---|
+| Baseline | BM25 | — | ~0.35 |
+| Dense | FAISS | — | ~0.45 |
+| Híbrido | BM25 + FAISS | ✓ | ~0.55 |
+
+- [ ] Guardar tabla comparativa en `reports/ragas_results.json` + `reports/ragas_table.md`.
+
+### Demo (`app.py`)
+- [ ] UI Gradio: caja de pregunta → respuesta + panel de fuentes citadas.
+- [ ] Mostrar chunks recuperados (debug opcional).
+
+**Criterio de aceptación:**
+- Tabla con las 4 métricas para las 3 configs.
+- Demo Gradio levanta en local (`uv run python app.py`) y responde.
+
+---
+
+## FASE 8 — Entregables finales
+- [ ] **Dataset QA (SQuAD)** → Hugging Face Datasets (`usuario/eldeber-qa`).
+- [ ] **(Opcional) Lector** → HF Hub (`usuario/eldeber-qa-xlm-roberta`).
+- [ ] **Pipeline RAG** en GitHub con README de reproducción (pasos `uv`).
+- [ ] **Demo Gradio** en Hugging Face Spaces.
+- [ ] **Informe técnico**: completar `proyecto_final.md` con resultados reales + tabla RAGAS.
+- [ ] **Presentación** 15 min + demo en vivo.
+
+---
+
+## Mapa de dependencias (no romper el orden)
+
+```
+FASE 0 (inspección)
+   │
+   ├──> FASE 1 (NER) ──> FASE 4 (FAISS) ──> FASE 5 (retriever) ──┐
+   │                                                              ├──> FASE 7 (RAGAS + demo) ──> FASE 8
+   └──> FASE 2 (QA gen) ──> FASE 3 (split/val) ───────────────────┤        ▲
+                                                  FASE 6 (RAG gen)─┘────────┘
+```
+
+## Reglas para Claude Code
+1. Nunca regenerar chunks: ya existen. Solo enriquecer (FASE 1).
+2. Usar los **campos reales** del esquema (`category_label`, `id`, `body`...), no los del `proyecto_final.md`.
+3. Verificar conteos al cierre de cada fase e imprimirlos.
+4. Todo artefacto generado va a `data/` o `reports/`; nunca modificar `eldeber-dataset/`.
+5. Claves/API en `.env` (no hardcodear). Crear `.env.example` con `MISTRAL_API_KEY=` (y `LLM_PROVIDER=mistral|ollama` para conmutar a fallback local sin código).
+6. `git commit` por fase con mensaje `feat(faseN): ...`.
+7. Si una llamada LLM falla, reintentar con backoff; nunca perder progreso ya generado.
