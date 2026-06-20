@@ -274,30 +274,36 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 
 ---
 
-## FASE 7 — Evaluación RAGAS + Demo Gradio (E6)
+## FASE 7 — Evaluación RAGAS + Demo Gradio (E6) ✅ COMPLETADA
 **Scripts:** `src/evaluate_ragas.py` · `app.py`
 
 ### RAGAS
-- [ ] Sobre `qa_test.json` (750 pares): generar respuestas RAG y evaluar con RAGAS:
-  - **Faithfulness**, **Answer Relevancy**, **Context Recall**, **Context Precision**.
-- [ ] RAGAS usa un LLM-juez (por defecto asume OpenAI vía `langchain-openai`). Como no hay `OPENAI_API_KEY` nativa, usar `ChatOpenAI(model="mistralai/mistral-nemo", base_url="https://openrouter.ai/api/v1", api_key=OPENROUTER_API_KEY)` envuelto en `LangchainLLMWrapper` antes de pasarlo a `evaluate()` (OpenRouter es compatible con el cliente de OpenAI).
-- [ ] **Comparar 3 configuraciones** (reusando el retriever conmutable):
+- [x] Sobre una **submuestra de 20 preguntas** de `qa_test.json` (no las 648 completas — ver nota de costo/tiempo abajo): generar respuestas RAG y evaluar con RAGAS — **Faithfulness**, **Answer Relevancy**, **Context Recall**, **Context Precision**.
+- [x] LLM-juez: en vez de `ChatOpenAI`+`LangchainLLMWrapper` (lo que rompía por una incompatibilidad real entre `ragas==0.4.3` y `langchain-community` recientes — ver bug abajo), se usó el `llm_factory` **nativo** de ragas (`ragas.llms.llm_factory(model=..., provider="openai", client=config.get_llm_client())`), que evita `langchain` por completo para el LLM. Para embeddings (que sí necesita `AnswerRelevancy`) se usó `langchain_community.embeddings.HuggingFaceEmbeddings` (interfaz `embed_query`, compatible con esa métrica).
+- [x] **Comparadas las 3 configuraciones** (reusando el retriever conmutable de FASE 5): baseline=BM25, dense=FAISS, hybrid=BM25+FAISS+boost NER (sin reranker cross-encoder, no implementado — ver FASE 5).
+- [x] Tabla comparativa guardada en `reports/ragas_results.json` + `reports/ragas_table.md`.
 
-| Config | Retriever | Reranker | F1 esperado (ref.) |
-|---|---|---|---|
-| Baseline | BM25 | — | ~0.35 |
-| Dense | FAISS | — | ~0.45 |
-| Híbrido | BM25 + FAISS | ✓ | ~0.55 |
+**Bug real encontrado y corregido:** `ragas==0.4.3` rompe al importar (`ModuleNotFoundError: langchain_community.chat_models.vertexai`) con `langchain-community>=0.4`, que eliminó ese submódulo. Se fijó `langchain-community==0.3.31` en `pyproject.toml` (versión que aún lo conserva) para poder usar `ragas` en absoluto.
 
-- [ ] Guardar tabla comparativa en `reports/ragas_results.json` + `reports/ragas_table.md`.
+**Resultado real (n=20 por config, vs. F1 de referencia ~0.35/0.45/0.55 del plan original — RAGAS no produce F1, así que esa columna se reemplaza por las 4 métricas reales):**
+
+| Config | Retriever | n | Faithfulness | Answer Relevancy | Context Recall | Context Precision |
+|---|---|---|---|---|---|---|
+| Baseline | BM25 | 20 | 0.700 | 0.7398 | 0.925 | 0.7564 |
+| Dense | FAISS | 20 | 0.645 | 0.7879 | 0.900 | 0.7512 |
+| Híbrido | BM25+FAISS+NER | 20 | 0.6175 | 0.7948 | 0.850 | 0.7734 |
+
+**Nota honesta:** el resultado real **no** sigue la tendencia "híbrido gana en todo" que asumía el plan original. Híbrido gana en Answer Relevancy y Context Precision, pero Baseline (BM25 solo) tiene mejor Faithfulness y Context Recall en esta muestra. Con n=20 por config hay ruido estadístico real — estas diferencias (especialmente Context Recall 0.925 vs 0.85) no deberían interpretarse como una conclusión fuerte sin una muestra más grande.
+
+**Nota de costo/tiempo:** evaluar las 648 preguntas completas de `qa_test.json` en las 3 configs habría tardado días (RAGAS hace múltiples llamadas LLM por métrica por pregunta, no 1). Un smoke test de 3 preguntas/1 config tardó ~18 min; la corrida completa de 20 preguntas × 3 configs tardó **~3.3 horas**. Se usó una submuestra de 20/config, decisión tomada con el usuario, documentada aquí para que quede claro que no es el test set completo.
 
 ### Demo (`app.py`)
-- [ ] UI Gradio: caja de pregunta → respuesta + panel de fuentes citadas.
-- [ ] Mostrar chunks recuperados (debug opcional).
+- [x] UI Gradio: caja de pregunta + selector de modo (híbrido/denso/léxico) → respuesta + panel de fuentes citadas.
+- [x] Checkbox para mostrar chunks recuperados (debug).
 
-**Criterio de aceptación:**
-- Tabla con las 4 métricas para las 3 configs.
-- Demo Gradio levanta en local (`uv run python app.py`) y responde.
+**Criterio de aceptación — verificado:**
+- Tabla con las 4 métricas para las 3 configs (arriba, `reports/ragas_table.md`). ✔
+- Demo Gradio levanta en local (`uv run python app.py`) y responde: validado end-to-end contra el servidor real corriendo (vía `gradio_client`, no solo llamando la función en Python) — respuesta + fuentes + chunks de debug poblados correctamente. ✔
 
 ---
 

@@ -41,8 +41,7 @@ def dedup_sources(chunks):
     return sources
 
 
-def answer(query, k=config.TOP_K, mode="hybrid"):
-    chunks = get_retriever().retrieve(query, k=k, mode=mode)
+def generate_answer(query, chunks):
     context = build_context(chunks)
 
     client, model = config.get_rag_client_and_model()
@@ -62,6 +61,11 @@ def answer(query, k=config.TOP_K, mode="hybrid"):
     fuentes = [] if not_found else dedup_sources(chunks)
 
     return {"respuesta": respuesta, "fuentes": fuentes}
+
+
+def answer(query, k=config.TOP_K, mode="hybrid"):
+    chunks = get_retriever().retrieve(query, k=k, mode=mode)
+    return generate_answer(query, chunks)
 
 
 if __name__ == "__main__":
