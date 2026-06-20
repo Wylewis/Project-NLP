@@ -219,17 +219,17 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 
 ---
 
-## FASE 4 — Indexación / Embeddings (E3)
+## FASE 4 — Indexación / Embeddings (E3) ✅ COMPLETADA
 **Script:** `src/indexing.py` · **Entrada:** `data/chunks_ner.jsonl` · **Salida:** `data/faiss_index/`
 
-- [ ] Embeddings con `intfloat/multilingual-e5-base` (prefijo `passage:` en chunks, `query:` en consultas — requisito del modelo E5).
-- [ ] Construir índice **FAISS** (IndexFlatIP con vectores normalizados → coseno).
-- [ ] Guardar índice + mapping `idx → {chunk_id, text, metadata, entities}` (pickle/json paralelo).
-- [ ] Embeber por lotes con barra de progreso.
+- [x] Embeddings con `intfloat/multilingual-e5-base` (prefijo `passage:` en chunks, `query:` en consultas — requisito del modelo E5).
+- [x] Construir índice **FAISS** (`IndexFlatIP` con vectores normalizados → coseno).
+- [x] Guardar índice + mapping `idx → {chunk_id, text, metadata, entities}` (`index.faiss` + `mapping.pkl`).
+- [x] Embeber por lotes con barra de progreso (GPU, ~5.5 min para 18 491 chunks).
 
-**Criterio de aceptación:**
-- Índice persistido y recargable.
-- Búsqueda de prueba: query "elecciones en Bolivia" devuelve 5 chunks coherentes con scores.
+**Criterio de aceptación — verificado:**
+- Índice persistido (`data/faiss_index/`) y recargable (`load_index()` probado en el mismo run). ✔
+- Búsqueda de prueba "elecciones en Bolivia" → 5 chunks coherentes, scores 0.8695–0.8752 (balotaje presidencial, votación en el exterior, TSE, elecciones subnacionales). ✔
 
 ---
 
