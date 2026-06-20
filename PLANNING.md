@@ -198,11 +198,12 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 
 ---
 
-## FASE 3 — Validación humana + splits (+ fine-tuning opcional) (E2) ✅ COMPLETADA (splits) · ⏳ PENDIENTE (revisión humana)
+## FASE 3 — Validación + splits (+ fine-tuning opcional) (E2) ✅ COMPLETADA
 **Script:** `src/qa_validate_split.py`
 
 - [x] Exportar muestra aleatoria de **300 pares** a `notebooks/validacion_humana.csv` con columnas para marcar (`correcta`, `extractiva`, `pregunta_clara`).
-- [ ] **Pendiente de acción humana:** revisar `notebooks/validacion_humana.csv` (marcar las 3 columnas) y correr `uv run python src/qa_validate_split.py --compute-quality` para recalcular `reports/qa_quality.json` con la tasa real.
+- [x] **Revisión automatizada** (`--auto-review`, LLM-as-judge `mistralai/mistral-nemo` para `correcta`/`pregunta_clara` + chequeo determinístico de límite de palabra para `extractiva`) — **NO es revisión humana real**, queda documentado así en `reports/qa_quality.json` (campo `metodo`). Si en algún momento se hace la revisión humana real, basta con editar a mano el CSV y correr `--compute-quality`.
+- [x] **Bug encontrado y corregido**: 79/5175 pares (1.5%) tenían el span de respuesta cortado a mitad de palabra (ej. `"el 22 de marzo"` dentro de `"del 22 de marzo"`, o `"7"` dentro de `"78"`) — `body.find(answer)` los aceptaba por ser substring exacto, pero no eran extractivos limpios. Se agregó `src/text_utils.py` (`find_literal_answer` con `snap_to_word_boundaries`) y se repararon **sin descartar ningún par** (`qa_generate.py --repair-boundaries`); ahora aplica también a futuras generaciones.
 - [x] **Splits**: tamaños **ajustados a 5175 pares reales** (no 6000) manteniendo la proporción 6:1:1 → train **3880** / val **647** / test **648** en `qa_train.json`, `qa_val.json`, `qa_test.json`. Split a nivel **artículo** (asignación completa del artículo a un único split) para evitar fuga.
 
 ### (Opcional/avanzado) `src/qa_finetune.py`
@@ -213,7 +214,8 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 
 **Criterio de aceptación — verificado:**
 - 3 splits con tamaños **proporcionales a 5175 pares** (3880/647/648, ratio 6:1:1) y **sin solapamiento de artículos** (verificado por código, `assert_no_article_leakage`). ✔
-- CSV de validación generado (300 filas + header). ✔ — *revisión humana de las 300 filas aún pendiente.*
+- CSV de validación generado (300 filas + header), revisado de forma automatizada: **correcta=95.0%**, **extractiva=100%**, **pregunta_clara=99.3%**. ✔
+- Verificado además sobre el dataset completo (no solo la muestra): **5175/5175 pares con límite de palabra limpio** tras la reparación. ✔
 
 ---
 

@@ -4,10 +4,85 @@ import json
 import random
 from collections import defaultdict
 
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tqdm import tqdm
+
 import config
 
 VALIDATION_SAMPLE_SIZE = 300
 SPLIT_RATIO = {"train": 4500 / 6000, "val": 750 / 6000, "test": 750 / 6000}
+
+JUDGE_SYSTEM_PROMPT = """Eres un evaluador estricto de un dataset de QA extractivo de noticias \
+bolivianas en español. Te paso CONTEXTO, PREGUNTA y RESPUESTA. Evaluá dos criterios:
+
+1. "correcta": ¿la RESPUESTA contesta efectivamente la PREGUNTA, según el CONTEXTO? (1=sí, 0=no)
+2. "pregunta_clara": ¿la PREGUNTA está bien formada, es clara y no ambigua, se entiende sin \
+ambigüedad qué está preguntando? (1=sí, 0=no)
+
+Sé estricto: si la respuesta es parcial, irrelevante, o la pregunta es confusa o mal formada, marcá 0.
+
+Devolvé SOLO este JSON, sin texto adicional: {"correcta": 0_o_1, "pregunta_clara": 0_o_1}"""
+
+
+def check_extractive_boundary(context, answer, answer_start):
+    """Verifica que el span no corte una palabra a la mitad (límite de palabra limpio)."""
+    if context[answer_start : answer_start + len(answer)] != answer:
+        return False
+    end = answer_start + len(answer)
+    before_ok = answer_start == 0 or not context[answer_start - 1].isalnum()
+    after_ok = end == len(context) or not context[end].isalnum()
+    return before_ok and after_ok
+
+
+@retry(
+    stop=stop_after_attempt(4),
+    wait=wait_exponential(multiplier=2, min=2, max=30),
+    retry=retry_if_exception_type((json.JSONDecodeError, ValueError, KeyError)),
+)
+def judge_pair(client, context, question, answer):
+    response = client.chat.completions.create(
+        model=config.QA_GEN_MODEL,
+        messages=[
+            {"role": "system", "content": JUDGE_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"CONTEXTO:\n{context}\n\nPREGUNTA: {question}\n\nRESPUESTA: {answer}",
+            },
+        ],
+        temperature=0,
+    )
+    text = response.choices[0].message.content.strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end != -1:
+        text = text[start : end + 1]
+    verdict = json.loads(text)
+    return int(bool(verdict["correcta"])), int(bool(verdict["pregunta_clara"]))
+
+
+def auto_review(csv_path):
+    """Revisión automatizada (LLM-as-judge + chequeo determinístico de límites de palabra).
+    NO es una revisión humana real: es un proxy automatizado, documentado como tal en
+    reports/qa_quality.json."""
+    with open(csv_path, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    fieldnames = rows[0].keys()
+
+    client = config.get_llm_client()
+    for row in tqdm(rows, desc="auto-review"):
+        answer_start = row["context"].find(row["answer"])
+        row["extractiva"] = "1" if answer_start != -1 and check_extractive_boundary(row["context"], row["answer"], answer_start) else "0"
+        try:
+            correcta, pregunta_clara = judge_pair(client, row["context"], row["question"], row["answer"])
+        except Exception as e:
+            tqdm.write(f"[fallo judge] id={row['id']}: {e}")
+            correcta, pregunta_clara = "", ""
+        row["correcta"] = str(correcta)
+        row["pregunta_clara"] = str(pregunta_clara)
+
+    with open(csv_path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def load_qa_all():
@@ -56,6 +131,8 @@ def compute_quality_stats(csv_path):
 
     return {
         "status": "completo",
+        "metodo": "automatizado (LLM-as-judge mistralai/mistral-nemo para 'correcta'/'pregunta_clara'; "
+        "chequeo determinístico de límites de palabra para 'extractiva'). NO es revisión humana real.",
         "filas_totales": len(rows),
         "filas_revisadas": len(reviewed),
         "correcta": rate("correcta"),
@@ -103,10 +180,20 @@ def assert_no_article_leakage(splits):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compute-quality", action="store_true", help="Solo recalcula reports/qa_quality.json a partir del CSV ya revisado")
+    parser.add_argument("--auto-review", action="store_true", help="Completa las columnas correcta/extractiva/pregunta_clara con un proxy automatizado (LLM-as-judge), no humano")
     args = parser.parse_args()
 
     config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     csv_path = config.ROOT / "notebooks" / "validacion_humana.csv"
+
+    if args.auto_review:
+        auto_review(csv_path)
+        stats = compute_quality_stats(csv_path)
+        (config.REPORTS_DIR / "qa_quality.json").write_text(
+            json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        print(json.dumps(stats, indent=2, ensure_ascii=False))
+        return
 
     if args.compute_quality:
         stats = compute_quality_stats(csv_path)

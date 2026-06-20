@@ -1,5 +1,18 @@
 {
-  "status": "pendiente",
-  "mensaje": "Ningún registro de /home/wylewis/Documents/materias/5toSemestre/NLP/notebooks/validacion_humana.csv tiene la columna 'correcta' completada todavía.",
-  "filas_totales": 300
+  "status": "completo",
+  "metodo": "automatizado (LLM-as-judge mistralai/mistral-nemo para 'correcta'/'pregunta_clara'; chequeo determinístico de límites de palabra para 'extractiva'). NO es revisión humana real.",
+  "filas_totales": 300,
+  "filas_revisadas": 300,
+  "correcta": {
+    "n": 300,
+    "tasa": 0.95
+  },
+  "extractiva": {
+    "n": 300,
+    "tasa": 1.0
+  },
+  "pregunta_clara": {
+    "n": 300,
+    "tasa": 0.9933
+  }
 }

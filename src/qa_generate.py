@@ -8,6 +8,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 from tqdm import tqdm
 
 import config
+from text_utils import find_literal_answer
 
 SYSTEM_PROMPT = """Eres un anotador de datasets de QA extractivo (estilo SQuAD) para periodismo boliviano.
 
@@ -92,43 +93,6 @@ def generate_pairs(client, body):
     return parse_pairs(content)
 
 
-def normalize_with_map(text):
-    """Texto en minúsculas con espacios colapsados + mapa a índices del texto original."""
-    norm_chars = []
-    index_map = []
-    prev_space = True
-    for i, ch in enumerate(text):
-        if ch.isspace():
-            if not prev_space:
-                norm_chars.append(" ")
-                index_map.append(i)
-                prev_space = True
-        else:
-            norm_chars.append(ch.lower())
-            index_map.append(i)
-            prev_space = False
-    return "".join(norm_chars), index_map
-
-
-def extract_answer_start(body, answer):
-    """Busca `answer` en `body` ignorando mayúsculas y espacios, pero el texto final
-    devuelto es SIEMPRE una subcadena literal de `body` (garantiza extractividad real)."""
-    start = body.find(answer)
-    if start != -1:
-        return start, body[start : start + len(answer)]
-
-    norm_body, idx_map = normalize_with_map(body)
-    norm_answer, _ = normalize_with_map(answer)
-    if not norm_answer:
-        return -1, None
-    pos = norm_body.find(norm_answer)
-    if pos == -1:
-        return -1, None
-    real_start = idx_map[pos]
-    real_end = idx_map[pos + len(norm_answer) - 1]
-    return real_start, body[real_start : real_end + 1]
-
-
 def load_done_article_ids(ndjson_path):
     if not ndjson_path.exists():
         return set()
@@ -158,6 +122,31 @@ def build_squad(ndjson_path):
     return squad
 
 
+def repair_boundaries(ndjson_path):
+    """Re-aplica find_literal_answer (con snap a límites de palabra) sobre pares ya
+    generados, sin volver a llamar al LLM. Corrige casos como 'el 22 de marzo' dentro
+    de 'del 22 de marzo' (faltaba la 'd') o '7' dentro de '78'."""
+    rows = [json.loads(line) for line in open(ndjson_path, encoding="utf-8")]
+    fixed = 0
+    repaired_rows = []
+    for row in rows:
+        start, literal = find_literal_answer(row["context"], row["answer"])
+        if start == -1:
+            tqdm.write(f"[descartado en reparación] qa_id={row['qa_id']}: ya no se encuentra el answer")
+            continue
+        if literal != row["answer"] or start != row["answer_start"]:
+            fixed += 1
+        row["answer"] = literal
+        row["answer_start"] = start
+        repaired_rows.append(row)
+
+    with open(ndjson_path, "w", encoding="utf-8") as out:
+        for row in repaired_rows:
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    print(f"Reparados: {fixed} / {len(rows)} filas (límites de palabra). Descartados: {len(rows) - len(repaired_rows)}.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--n-articles", type=int, default=config.QA_SAMPLE_ARTICLES)
@@ -165,10 +154,25 @@ def main():
     parser.add_argument("--ndjson-out", type=Path, default=config.DATA_DIR / "qa_all.ndjson")
     parser.add_argument("--final-out", type=Path, default=config.QA_ALL)
     parser.add_argument("--stats-out", type=Path, default=config.REPORTS_DIR / "qa_gen_stats.json")
+    parser.add_argument("--repair-boundaries", action="store_true", help="Repara pares ya generados (sin llamar al LLM) y regenera qa_all.json + stats")
     args = parser.parse_args()
 
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    if args.repair_boundaries:
+        repair_boundaries(args.ndjson_out)
+        squad = build_squad(args.ndjson_out)
+        args.final_out.write_text(json.dumps(squad, indent=2, ensure_ascii=False), encoding="utf-8")
+        pairs_per_category = Counter()
+        for row_line in open(args.ndjson_out, encoding="utf-8"):
+            pairs_per_category[json.loads(row_line)["category_label"]] += 1
+        stats = json.loads(args.stats_out.read_text(encoding="utf-8")) if args.stats_out.exists() else {}
+        stats["pairs_total_accepted"] = len(squad)
+        stats["pairs_per_category"] = dict(pairs_per_category.most_common())
+        args.stats_out.write_text(json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"\nSQuAD final -> {args.final_out}")
+        return
 
     articles = load_jsonl(config.ARTICLES)
     sample = stratified_sample(articles, args.n_articles)
@@ -198,7 +202,7 @@ def main():
                 if not question or not answer:
                     discarded += 1
                     continue
-                start, literal_answer = extract_answer_start(body, answer)
+                start, literal_answer = find_literal_answer(body, answer)
                 if start == -1:
                     discarded += 1
                     continue
