@@ -329,6 +329,24 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 
 ---
 
+## Backlog (post FASE 8)
+
+🔴 **Alta prioridad**
+- [ ] Revisión humana **real** de los 300 pares de `notebooks/validacion_humana.csv` (lo que hay hoy es un proxy automatizado LLM-as-judge, documentado como tal en `reports/qa_quality.json`, no es la "validación humana" que pide el rubro original). Tras revisarlo a mano: `uv run python src/qa_validate_split.py --compute-quality`.
+- [ ] **Presentación** de 15 min + demo en vivo — a tu cargo (no automatizable), puedo ayudarte a armar el guion/slides si querés.
+
+🟡 **Media prioridad**
+- [ ] Crear el repo remoto en GitHub (privado, o público sin `eldeber-dataset/`/`data/*.json`) y hacer el push — necesito que crees el repo y me pases la URL.
+- [ ] Desplegar `app.py` en Hugging Face Spaces (ya tenemos `HF_TOKEN`; falta decidir visibilidad pública/privada antes de subir).
+
+🟢 **Baja prioridad / opcional** (ninguno bloquea criterios de aceptación ya cumplidos)
+- [ ] Fine-tuning de `deepset/xlm-roberta-base-squad2` sobre `qa_train.json` (FASE 3 opcional) + métricas EM/F1 en `reports/reader_metrics.json` + opcional subir a HF Hub.
+- [ ] Reranker cross-encoder `ms-marco` sobre el retriever híbrido (FASE 5 opcional).
+- [ ] Reescritura de consulta con LLM antes del retrieval (FASE 6 opcional).
+- [ ] Suite de tests automatizados en `tests/` (mencionada en la estructura objetivo original, nunca implementada) — conteos/formato por fase como regresión.
+
+---
+
 ## Mapa de dependencias (no romper el orden)
 
 ```
