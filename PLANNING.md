@@ -320,7 +320,7 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 >   colaboradores) a decidir en el momento de publicarla en FASE 7/8, evaluando si las
 >   citas que devuelve (fragmentos cortos) son aceptables o conviene restringir acceso.
 
-- [x] **Dataset QA (SQuAD)** → preparado localmente en formato HF (`src/prepare_hf_dataset.py` → `data/hf_dataset/` + tarjeta de dataset). **No subido**: no hay `HF_TOKEN` disponible en este entorno. Comando exacto de `push_to_hub(..., private=True)` documentado en el script y en `README.md` para que el usuario lo suba cuando tenga su token.
+- [x] **Dataset QA (SQuAD)** → **subido a Hugging Face Datasets**, privado, verificado por API (`dataset_info().private == True`): https://huggingface.co/datasets/LewisZel/eldeber-qa (train=3880/val=647/test=648). `src/prepare_hf_dataset.py --push usuario/repo`.
 - [ ] **(Opcional) Lector** fine-tuneado → no implementado (FASE 3 opcional tampoco se hizo).
 - [x] **Pipeline RAG**: código completo y comiteado en git **local** (sin remoto de GitHub — decisión explícita del usuario en esta sesión). `README.md` con instrucciones de reproducción (`uv sync`, variables de entorno, orden de scripts por fase) ya escrito.
 - [ ] **Demo Gradio** en Hugging Face Spaces — no desplegado (requiere cuenta/token HF y decisión de visibilidad). Demo local validado end-to-end en FASE 7.

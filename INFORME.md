@@ -155,16 +155,14 @@ El corpus de El Deber prohíbe redistribución pública. Por lo tanto:
 
 - El dataset QA y los chunks con NER **no están versionados en git**
   (`.gitignore`); solo se versiona código + reportes livianos.
-- El dataset QA se preparó localmente en formato Hugging Face
-  (`src/prepare_hf_dataset.py` → `data/hf_dataset/`) con su tarjeta de
-  dataset, pero **no se subió** — requiere un `HF_TOKEN` que no estaba
-  disponible en este entorno. El comando exacto de subida (con
-  `private=True`) queda documentado en el propio script y en `README.md`.
-- El repositorio se mantiene **solo local** (sin remoto de GitHub) por
-  decisión explícita del usuario en esta sesión.
-- Pendiente para una sesión futura: subir el dataset a HF Datasets (privado),
-  crear el repo de GitHub (privado o público sin datos), y desplegar el demo
-  en HF Spaces (visibilidad a confirmar).
+- El dataset QA se subió a Hugging Face Datasets como **privado**
+  (verificado por API): https://huggingface.co/datasets/LewisZel/eldeber-qa
+  (`src/prepare_hf_dataset.py --push usuario/repo`).
+- El repositorio de código se mantiene **solo local** (sin remoto de GitHub)
+  por decisión explícita del usuario en esta sesión.
+- Pendiente para una sesión futura: crear el repo de GitHub (privado o
+  público sin datos) y desplegar el demo en HF Spaces (visibilidad a
+  confirmar).
 
 ## 12. Trabajo opcional no realizado
 
