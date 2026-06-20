@@ -299,10 +299,22 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 ---
 
 ## FASE 8 — Entregables finales
-- [ ] **Dataset QA (SQuAD)** → Hugging Face Datasets (`usuario/eldeber-qa`).
-- [ ] **(Opcional) Lector** → HF Hub (`usuario/eldeber-qa-xlm-roberta`).
-- [ ] **Pipeline RAG** en GitHub con README de reproducción (pasos `uv`).
-- [ ] **Demo Gradio** en Hugging Face Spaces.
+
+> **Decisión de distribución:** el README de `eldeber-dataset/` prohíbe redistribuir
+> públicamente el contenido de El Deber (los `body`/`context` de `qa_all.json` y los
+> `text` de los chunks son ese contenido). Por eso:
+> - **Repo de GitHub**: privado, o público solo con el código (sin `eldeber-dataset/`,
+>   sin `data/*.json`/`*.ndjson` — ya están en `.gitignore`).
+> - **Dataset QA en HF Datasets**: subir como **privado/gated** (acceso restringido,
+>   no público), no en modo abierto.
+> - **Demo Gradio / HF Spaces**: visibilidad (pública vs. privada/restringida a
+>   colaboradores) a decidir en el momento de publicarla en FASE 7/8, evaluando si las
+>   citas que devuelve (fragmentos cortos) son aceptables o conviene restringir acceso.
+
+- [ ] **Dataset QA (SQuAD)** → Hugging Face Datasets, repositorio **privado/gated** (`usuario/eldeber-qa`).
+- [ ] **(Opcional) Lector** → HF Hub, privado/gated (`usuario/eldeber-qa-xlm-roberta`).
+- [ ] **Pipeline RAG** en GitHub, repo **privado** (o público sin datos) con README de reproducción (pasos `uv`).
+- [ ] **Demo Gradio** en Hugging Face Spaces (visibilidad a confirmar antes de publicar).
 - [ ] **Informe técnico**: completar `proyecto_final.md` con resultados reales + tabla RAGAS.
 - [ ] **Presentación** 15 min + demo en vivo.
 
