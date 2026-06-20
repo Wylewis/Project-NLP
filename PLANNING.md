@@ -76,7 +76,7 @@ NLP/
 ├── reports/                          # métricas json + tablas
 ├── notebooks/                        # validación humana
 ├── tests/                            # checks de conteo/formato
-├── .env.example                      # OPENAI_API_KEY, etc.
+├── .env.example                      # OPENROUTER_API_KEY, etc.
 ├── pyproject.toml
 └── README.md
 ```
@@ -89,8 +89,8 @@ uv init --no-readme
 uv add transformers datasets
 uv add faiss-cpu rank-bm25 sentence-transformers
 uv add spacy && uv run python -m spacy download es_core_news_lg
-uv add langchain langchain-community langchain-mistralai
-uv add gradio ragas mistralai
+uv add langchain langchain-community
+uv add gradio ragas openai
 uv add python-dotenv tqdm pandas
 # Llama-3 local (fallback sin costo, ya hay GPU + ollama instalados):
 #   ollama pull llama3
@@ -98,10 +98,13 @@ git init && git add -A && git commit -m "chore: bootstrap entorno"
 ```
 
 > **Decisión de modelo LLM:** el entorno no tiene `OPENAI_API_KEY`, pero sí hay
-> **API key de Mistral** (la pondremos en `.env`) y `ollama` instalado localmente
-> con GPU (RTX 3060) como respaldo gratuito. Generación QA (FASE 2) y RAG (FASE 6)
-> usan **Mistral API** por defecto; Ollama/`llama3` queda como fallback local
-> conmutable por `.env`, sin tocar código.
+> una **API key de OpenRouter** (`OPENROUTER_API_KEY` en `.env`) dando acceso a
+> `mistralai/mistral-nemo`, y `ollama` instalado localmente con GPU (RTX 3060)
+> como respaldo gratuito. OpenRouter expone una **API compatible con OpenAI**
+> (`base_url=https://openrouter.ai/api/v1`), así que se usa el SDK `openai`
+> apuntado a ese endpoint — no el SDK nativo de Mistral. Generación QA (FASE 2)
+> y RAG (FASE 6) usan OpenRouter/`mistral-nemo` por defecto; Ollama/`llama3`
+> queda como fallback local conmutable por `.env`, sin tocar código.
 
 `src/config.py` debe centralizar:
 ```python
@@ -109,10 +112,11 @@ DATASET_DIR = "eldeber-dataset"
 ARTICLES = f"{DATASET_DIR}/eldeber_dataset.jsonl"
 CHUNKS    = f"{DATASET_DIR}/eldeber_chunks.jsonl"
 EMBED_MODEL = "intfloat/multilingual-e5-base"
-QA_GEN_MODEL = "mistral-small-latest"   # generación de pares QA (FASE 2)
-RAG_GEN_MODEL = "mistral-small-latest"  # generador de respuestas RAG (FASE 6)
-GEN_MODEL_OLLAMA = "llama3"             # fallback local sin costo (FASE 2/6)
-LLM_PROVIDER = "mistral"                # "mistral" | "ollama" — conmutable por .env
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+QA_GEN_MODEL = "mistralai/mistral-nemo"   # generación de pares QA (FASE 2), vía OpenRouter
+RAG_GEN_MODEL = "mistralai/mistral-nemo"  # generador de respuestas RAG (FASE 6), vía OpenRouter
+GEN_MODEL_OLLAMA = "llama3"               # fallback local sin costo (FASE 2/6)
+LLM_PROVIDER = "openrouter"               # "openrouter" | "ollama" — conmutable por .env
 SPACY_MODEL = "es_core_news_lg"
 TOP_K = 5
 ```
@@ -169,7 +173,7 @@ chunk["entities"] = {
 **Script:** `src/qa_generate.py` · **Entrada:** artículos (`body`) · **Salida:** `data/qa_all.json` (SQuAD)
 
 - [ ] **Muestreo estratificado por `category_label`**: 2 000 artículos proporcionales a la distribución real.
-- [ ] Para cada artículo, llamar al LLM (**Mistral API** — `mistral-small-latest` — por defecto; fallback `llama3` vía Ollama si no hay API key o se agota cuota) pidiendo **3 pares** QA → ~6 000 pares.
+- [ ] Para cada artículo, llamar al LLM (**OpenRouter** — `mistralai/mistral-nemo`, vía SDK `openai` con `base_url` propio — por defecto; fallback `llama3` vía Ollama si no hay API key o se agota cuota) pidiendo **3 pares** QA → ~6 000 pares.
 - [ ] Respuestas **extractivas**: deben ser substring literal de `body`. Calcular `answer_start` con `body.find(answer)`; **descartar** par si no se encuentra.
 - [ ] Guardar en **formato SQuAD v1.1** (con `context = body`, `id`, `question`, `answers:{text, answer_start}`).
 - [ ] Persistencia incremental (append) + reintentos con backoff para no perder progreso ante errores de API.
@@ -242,7 +246,7 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 ## FASE 6 — Pipeline RAG + citación (E5)
 **Script:** `src/rag_pipeline.py`
 
-- [ ] Generador: **Mistral API** (`mistral-small-latest`, config por defecto) o **Llama-3 8B vía Ollama** (local, fallback sin costo) — conmutable por `LLM_PROVIDER` en `.env`.
+- [ ] Generador: **OpenRouter** (`mistralai/mistral-nemo`, config por defecto) o **Llama-3 8B vía Ollama** (local, fallback sin costo) — conmutable por `LLM_PROVIDER` en `.env`.
 - [ ] Construir contexto con los top-5 chunks recuperados.
 - [ ] Prompt RAG anti-alucinación + citación obligatoria.
 - [ ] Devolver `{respuesta, fuentes:[{title,date,url,author}]}`.
@@ -269,7 +273,7 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 ### RAGAS
 - [ ] Sobre `qa_test.json` (750 pares): generar respuestas RAG y evaluar con RAGAS:
   - **Faithfulness**, **Answer Relevancy**, **Context Recall**, **Context Precision**.
-- [ ] RAGAS usa un LLM-juez (por defecto asume OpenAI vía `langchain-openai`). Como no hay `OPENAI_API_KEY`, envolver `ChatMistralAI` (`langchain-mistralai`) o el endpoint Mistral como `LangchainLLMWrapper` antes de pasarlo a `evaluate()`.
+- [ ] RAGAS usa un LLM-juez (por defecto asume OpenAI vía `langchain-openai`). Como no hay `OPENAI_API_KEY` nativa, usar `ChatOpenAI(model="mistralai/mistral-nemo", base_url="https://openrouter.ai/api/v1", api_key=OPENROUTER_API_KEY)` envuelto en `LangchainLLMWrapper` antes de pasarlo a `evaluate()` (OpenRouter es compatible con el cliente de OpenAI).
 - [ ] **Comparar 3 configuraciones** (reusando el retriever conmutable):
 
 | Config | Retriever | Reranker | F1 esperado (ref.) |
@@ -316,6 +320,6 @@ FASE 0 (inspección)
 2. Usar los **campos reales** del esquema (`category_label`, `id`, `body`...), no los del `proyecto_final.md`.
 3. Verificar conteos al cierre de cada fase e imprimirlos.
 4. Todo artefacto generado va a `data/` o `reports/`; nunca modificar `eldeber-dataset/`.
-5. Claves/API en `.env` (no hardcodear). Crear `.env.example` con `MISTRAL_API_KEY=` (y `LLM_PROVIDER=mistral|ollama` para conmutar a fallback local sin código).
+5. Claves/API en `.env` (no hardcodear). Crear `.env.example` con `OPENROUTER_API_KEY=` (y `LLM_PROVIDER=openrouter|ollama` para conmutar a fallback local sin código).
 6. `git commit` por fase con mensaje `feat(faseN): ...`.
 7. Si una llamada LLM falla, reintentar con backoff; nunca perder progreso ya generado.

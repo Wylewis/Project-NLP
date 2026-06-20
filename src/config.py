@@ -25,12 +25,20 @@ EMBED_MODEL = "intfloat/multilingual-e5-base"
 SPACY_MODEL = "es_core_news_lg"
 TOP_K = 5
 
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "mistral")  # "mistral" | "ollama"
-QA_GEN_MODEL = os.getenv("QA_GEN_MODEL", "mistral-small-latest")
-RAG_GEN_MODEL = os.getenv("RAG_GEN_MODEL", "mistral-small-latest")
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter")  # "openrouter" | "ollama"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+QA_GEN_MODEL = os.getenv("QA_GEN_MODEL", "mistralai/mistral-nemo")
+RAG_GEN_MODEL = os.getenv("RAG_GEN_MODEL", "mistralai/mistral-nemo")
 GEN_MODEL_OLLAMA = os.getenv("GEN_MODEL_OLLAMA", "llama3")
 
-MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 QA_SAMPLE_ARTICLES = 2000
 QA_PAIRS_PER_ARTICLE = 3
+
+
+def get_llm_client():
+    """Cliente compatible con la API de OpenAI, apuntado a OpenRouter."""
+    from openai import OpenAI
+
+    return OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL)
