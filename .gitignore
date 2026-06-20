@@ -15,16 +15,11 @@ wheels/
 # Secrets
 .env
 
-# Dataset original — propiedad de El Deber, uso académico, no redistribuir (ver README)
-eldeber-dataset/*.jsonl
-eldeber-dataset/*.csv
+# NOTA: el dataset original (eldeber-dataset/) y los artefactos generados en
+# data/ (NER, QA, índice FAISS) SÍ se versionan acá a propósito — este repo es
+# PRIVADO, con colaboradores conocidos (compañeros de curso), no es
+# redistribución pública. Si en algún momento este repo se hace público, hay
+# que volver a excluirlos (ver historial de PLANNING.md FASE 8 para el
+# criterio original).
+
 eldeber-dataset/.Rhistory
-
-# Artefactos generados pesados (no versionar)
-data/faiss_index/
-data/chunks_ner.jsonl
-data/qa_*.json
-data/qa_*.ndjson
-data/hf_dataset/
-notebooks/validacion_humana.csv
-
