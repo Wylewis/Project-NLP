@@ -27,9 +27,10 @@ TOP_K = 5
 
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter")  # "openrouter" | "ollama"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
 QA_GEN_MODEL = os.getenv("QA_GEN_MODEL", "mistralai/mistral-nemo")
 RAG_GEN_MODEL = os.getenv("RAG_GEN_MODEL", "mistralai/mistral-nemo")
-GEN_MODEL_OLLAMA = os.getenv("GEN_MODEL_OLLAMA", "llama3")
+GEN_MODEL_OLLAMA = os.getenv("GEN_MODEL_OLLAMA", "llama3.1:8b")  # modelo realmente instalado localmente
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
@@ -42,3 +43,17 @@ def get_llm_client():
     from openai import OpenAI
 
     return OpenAI(api_key=OPENROUTER_API_KEY, base_url=OPENROUTER_BASE_URL)
+
+
+def get_ollama_client():
+    """Cliente compatible con la API de OpenAI, apuntado al Ollama local."""
+    from openai import OpenAI
+
+    return OpenAI(api_key="ollama", base_url=OLLAMA_BASE_URL)
+
+
+def get_rag_client_and_model():
+    """Cliente + modelo de generación para FASE 6, según LLM_PROVIDER en .env."""
+    if LLM_PROVIDER == "ollama":
+        return get_ollama_client(), GEN_MODEL_OLLAMA
+    return get_llm_client(), RAG_GEN_MODEL

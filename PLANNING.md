@@ -249,14 +249,14 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 
 ---
 
-## FASE 6 — Pipeline RAG + citación (E5)
+## FASE 6 — Pipeline RAG + citación (E5) ✅ COMPLETADA
 **Script:** `src/rag_pipeline.py`
 
-- [ ] Generador: **OpenRouter** (`mistralai/mistral-nemo`, config por defecto) o **Llama-3 8B vía Ollama** (local, fallback sin costo) — conmutable por `LLM_PROVIDER` en `.env`.
-- [ ] Construir contexto con los top-5 chunks recuperados.
-- [ ] Prompt RAG anti-alucinación + citación obligatoria.
-- [ ] Devolver `{respuesta, fuentes:[{title,date,url,author}]}`.
-- [ ] (Opcional) **Reescritura de consulta** con el LLM antes del retrieval.
+- [x] Generador: **OpenRouter** (`mistralai/mistral-nemo`, config por defecto) o **Ollama local** (`llama3.1:8b` — el modelo de Ollama realmente instalado en este entorno no es `llama3`, se corrigió `config.GEN_MODEL_OLLAMA`) — conmutable por `LLM_PROVIDER` en `.env` vía `config.get_rag_client_and_model()` (Ollama expone API compatible con OpenAI en `localhost:11434/v1`, mismo cliente `openai`).
+- [x] Construir contexto con los top-5 chunks recuperados (`retriever.retrieve()` de FASE 5).
+- [x] Prompt RAG anti-alucinación + citación obligatoria (system prompt literal del plan).
+- [x] Devolver `{respuesta, fuentes:[{title,date,url,author}]}` — `fuentes` se deriva de la metadata real de los chunks usados (no del texto libre del LLM), deduplicada por `url`.
+- [ ] (Opcional) Reescritura de consulta — no implementado, no bloqueante.
 
 **SYSTEM prompt RAG:**
 ```
@@ -267,9 +267,10 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 [Fuente: <título> — <fecha> — <url>]
 ```
 
-**Criterio de aceptación:**
-- `answer(query)` devuelve respuesta + cita real (título/fecha/url de chunks usados).
-- Pregunta fuera de corpus → responde la frase de "no encontré información".
+**Criterio de aceptación — verificado:**
+- `answer(query)` devuelve respuesta + cita real (título/fecha/url/autor de los chunks usados). ✔
+- Pregunta fuera de corpus ("receta tradicional del ramen tonkotsu") → responde la frase de "no encontré información" y `fuentes=[]`. ✔
+- **Bug encontrado y corregido**: el LLM no siempre reproduce la frase EXACTA del prompt (parafrasea "eso" por el tema puntual, ej. "No encontré información sobre la receta tradicional del ramen... "), así que el chequeo de substring exacto no lo detectaba y devolvía fuentes igual (inconsistente). Se cambió a detección por prefijo (`startswith("no encontré información")`, case-insensitive).
 
 ---
 
