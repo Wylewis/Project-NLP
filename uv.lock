@@ -632,6 +632,7 @@ dependencies = [
     { name = "rank-bm25" },
     { name = "sentence-transformers" },
     { name = "spacy" },
+    { name = "tenacity" },
     { name = "tqdm" },
     { name = "transformers" },
 ]
@@ -650,6 +651,7 @@ requires-dist = [
     { name = "rank-bm25", specifier = ">=0.2.2" },
     { name = "sentence-transformers", specifier = ">=5.6.0" },
     { name = "spacy", specifier = ">=3.8.14" },
+    { name = "tenacity", specifier = ">=9.1.4" },
     { name = "tqdm", specifier = ">=4.68.3" },
     { name = "transformers", specifier = ">=5.12.1" },
 ]

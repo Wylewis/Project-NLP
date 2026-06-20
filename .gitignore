@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Estado interno del harness Claude Code
+.claude/
+
 # Secrets
 .env
 
@@ -21,5 +24,6 @@ eldeber-dataset/.Rhistory
 data/faiss_index/
 data/chunks_ner.jsonl
 data/qa_*.json
+data/qa_*.ndjson
 notebooks/validacion_humana.csv
 

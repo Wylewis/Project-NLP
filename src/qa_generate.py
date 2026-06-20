@@ -1,0 +1,241 @@
+import argparse
+import json
+import random
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tqdm import tqdm
+
+import config
+
+SYSTEM_PROMPT = """Eres un anotador de datasets de QA extractivo (estilo SQuAD) para periodismo boliviano.
+
+Generá EXACTAMENTE 3 preguntas en español sobre el artículo que te paso.
+
+Reglas estrictas para las respuestas:
+1. Cada respuesta debe ser una subcadena copiada CARÁCTER POR CARÁCTER del artículo: mismas
+   mayúsculas/minúsculas, mismos acentos, mismas abreviaturas y puntuación. No reformules, no
+   resumas, no combines palabras de distintas frases, no agregues ni quites palabras.
+2. Preferí respuestas cortas y concretas (un nombre, una fecha, una cifra, un cargo, una frase
+   corta de una sola oración), nunca un resumen ni un párrafo completo.
+3. Si no encontrás una respuesta que cumpla la regla 1, no inventes esa pregunta: elegí otro dato
+   del artículo que sí puedas copiar literal.
+
+Devuelve SOLO un JSON válido, sin markdown ni texto adicional, con este formato exacto:
+[{"question": "...", "answer": "..."}, {"question": "...", "answer": "..."}, {"question": "...", "answer": "..."}]"""
+
+
+def load_jsonl(path):
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+def stratified_sample(articles, n, seed=42):
+    by_cat = defaultdict(list)
+    for a in articles:
+        by_cat[a["category_label"]].append(a)
+
+    total = len(articles)
+    n = min(n, total)
+    raw = {c: len(items) / total * n for c, items in by_cat.items()}
+    counts = {c: int(raw[c]) for c in by_cat}
+    deficit = n - sum(counts.values())
+    by_fraction = sorted(by_cat, key=lambda c: raw[c] - counts[c], reverse=True)
+    for c in by_fraction[:deficit]:
+        counts[c] += 1
+
+    rng = random.Random(seed)
+    sample = []
+    for c, items in by_cat.items():
+        k = min(counts.get(c, 0), len(items))
+        sample.extend(rng.sample(items, k))
+    rng.shuffle(sample)
+    return sample
+
+
+@retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=2, min=2, max=60))
+def call_llm(client, body):
+    response = client.chat.completions.create(
+        model=config.QA_GEN_MODEL,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": body},
+        ],
+        temperature=0.3,
+    )
+    return response.choices[0].message.content
+
+
+def parse_pairs(raw_content):
+    text = raw_content.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.startswith("json"):
+            text = text[4:]
+    start, end = text.find("["), text.rfind("]")
+    if start != -1 and end != -1:
+        text = text[start : end + 1]
+    pairs = json.loads(text)
+    if not isinstance(pairs, list):
+        raise ValueError("respuesta no es una lista JSON")
+    return pairs
+
+
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=1, max=10),
+    retry=retry_if_exception_type((json.JSONDecodeError, ValueError)),
+)
+def generate_pairs(client, body):
+    content = call_llm(client, body)
+    return parse_pairs(content)
+
+
+def normalize_with_map(text):
+    """Texto en minúsculas con espacios colapsados + mapa a índices del texto original."""
+    norm_chars = []
+    index_map = []
+    prev_space = True
+    for i, ch in enumerate(text):
+        if ch.isspace():
+            if not prev_space:
+                norm_chars.append(" ")
+                index_map.append(i)
+                prev_space = True
+        else:
+            norm_chars.append(ch.lower())
+            index_map.append(i)
+            prev_space = False
+    return "".join(norm_chars), index_map
+
+
+def extract_answer_start(body, answer):
+    """Busca `answer` en `body` ignorando mayúsculas y espacios, pero el texto final
+    devuelto es SIEMPRE una subcadena literal de `body` (garantiza extractividad real)."""
+    start = body.find(answer)
+    if start != -1:
+        return start, body[start : start + len(answer)]
+
+    norm_body, idx_map = normalize_with_map(body)
+    norm_answer, _ = normalize_with_map(answer)
+    if not norm_answer:
+        return -1, None
+    pos = norm_body.find(norm_answer)
+    if pos == -1:
+        return -1, None
+    real_start = idx_map[pos]
+    real_end = idx_map[pos + len(norm_answer) - 1]
+    return real_start, body[real_start : real_end + 1]
+
+
+def load_done_article_ids(ndjson_path):
+    if not ndjson_path.exists():
+        return set()
+    done = set()
+    with open(ndjson_path, encoding="utf-8") as f:
+        for line in f:
+            done.add(json.loads(line)["article_id"])
+    return done
+
+
+def build_squad(ndjson_path):
+    squad = []
+    with open(ndjson_path, encoding="utf-8") as f:
+        for line in f:
+            row = json.loads(line)
+            squad.append(
+                {
+                    "id": row["qa_id"],
+                    "context": row["context"],
+                    "question": row["question"],
+                    "answers": {
+                        "text": [row["answer"]],
+                        "answer_start": [row["answer_start"]],
+                    },
+                }
+            )
+    return squad
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--n-articles", type=int, default=config.QA_SAMPLE_ARTICLES)
+    parser.add_argument("--pairs-per-article", type=int, default=config.QA_PAIRS_PER_ARTICLE)
+    parser.add_argument("--ndjson-out", type=Path, default=config.DATA_DIR / "qa_all.ndjson")
+    parser.add_argument("--final-out", type=Path, default=config.QA_ALL)
+    parser.add_argument("--stats-out", type=Path, default=config.REPORTS_DIR / "qa_gen_stats.json")
+    args = parser.parse_args()
+
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    articles = load_jsonl(config.ARTICLES)
+    sample = stratified_sample(articles, args.n_articles)
+
+    done_ids = load_done_article_ids(args.ndjson_out)
+    todo = [a for a in sample if a["id"] not in done_ids]
+    print(f"Muestra: {len(sample)} artículos | ya procesados: {len(done_ids)} | pendientes: {len(todo)}")
+
+    client = config.get_llm_client()
+    generated = 0
+    discarded = 0
+    failed_articles = 0
+
+    with open(args.ndjson_out, "a", encoding="utf-8") as out:
+        for article in tqdm(todo, desc="QA gen"):
+            body = article["body"]
+            try:
+                pairs = generate_pairs(client, body)
+            except Exception as e:
+                failed_articles += 1
+                tqdm.write(f"[fallo] article_id={article['id']}: {e}")
+                continue
+
+            for i, pair in enumerate(pairs):
+                question = pair.get("question", "").strip()
+                answer = pair.get("answer", "").strip()
+                if not question or not answer:
+                    discarded += 1
+                    continue
+                start, literal_answer = extract_answer_start(body, answer)
+                if start == -1:
+                    discarded += 1
+                    continue
+                generated += 1
+                row = {
+                    "qa_id": f"{article['id']}_{i}",
+                    "article_id": article["id"],
+                    "category_label": article["category_label"],
+                    "context": body,
+                    "question": question,
+                    "answer": literal_answer,
+                    "answer_start": start,
+                }
+                out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            out.flush()
+
+    squad = build_squad(args.ndjson_out)
+    args.final_out.write_text(json.dumps(squad, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    pairs_per_category = Counter()
+    for row_line in open(args.ndjson_out, encoding="utf-8"):
+        pairs_per_category[json.loads(row_line)["category_label"]] += 1
+
+    stats = {
+        "articles_sampled": len(sample),
+        "articles_failed": failed_articles,
+        "pairs_generated": generated,
+        "pairs_discarded_non_extractive": discarded,
+        "pairs_total_accepted": len(squad),
+        "pairs_per_category": dict(pairs_per_category.most_common()),
+    }
+    args.stats_out.write_text(json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    print(json.dumps(stats, indent=2, ensure_ascii=False))
+    print(f"\nSQuAD final -> {args.final_out}")
+    print(f"Stats -> {args.stats_out}")
+
+
+if __name__ == "__main__":
+    main()
