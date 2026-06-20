@@ -198,12 +198,12 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 
 ---
 
-## FASE 3 — Validación humana + splits (+ fine-tuning opcional) (E2)
+## FASE 3 — Validación humana + splits (+ fine-tuning opcional) (E2) ✅ COMPLETADA (splits) · ⏳ PENDIENTE (revisión humana)
 **Script:** `src/qa_validate_split.py`
 
-- [ ] Exportar muestra aleatoria de **300 pares** a `notebooks/validacion_humana.csv` con columnas para marcar (`correcta`, `extractiva`, `pregunta_clara`).
-- [ ] Calcular tasa de calidad sobre la muestra revisada y registrarla en `reports/qa_quality.json`.
-- [ ] **Splits**: train **4 500** / val **750** / test **750** → `qa_train.json`, `qa_val.json`, `qa_test.json`. Split a nivel **artículo** (no permitir el mismo artículo en train y test) para evitar fuga.
+- [x] Exportar muestra aleatoria de **300 pares** a `notebooks/validacion_humana.csv` con columnas para marcar (`correcta`, `extractiva`, `pregunta_clara`).
+- [ ] **Pendiente de acción humana:** revisar `notebooks/validacion_humana.csv` (marcar las 3 columnas) y correr `uv run python src/qa_validate_split.py --compute-quality` para recalcular `reports/qa_quality.json` con la tasa real.
+- [x] **Splits**: tamaños **ajustados a 5175 pares reales** (no 6000) manteniendo la proporción 6:1:1 → train **3880** / val **647** / test **648** en `qa_train.json`, `qa_val.json`, `qa_test.json`. Split a nivel **artículo** (asignación completa del artículo a un único split) para evitar fuga.
 
 ### (Opcional/avanzado) `src/qa_finetune.py`
 - [ ] Fine-tune `deepset/xlm-roberta-base-squad2` sobre `qa_train.json` (formato SQuAD).
@@ -211,9 +211,9 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 - [ ] Evaluar en `qa_test.json` → métricas **EM** y **F1 token** en `reports/reader_metrics.json`.
 - [ ] (Opcional) Subir a HF Hub.
 
-**Criterio de aceptación:**
-- 3 splits con tamaños exactos (4500/750/750) y **sin solapamiento de artículos**.
-- CSV de validación generado.
+**Criterio de aceptación — verificado:**
+- 3 splits con tamaños **proporcionales a 5175 pares** (3880/647/648, ratio 6:1:1) y **sin solapamiento de artículos** (verificado por código, `assert_no_article_leakage`). ✔
+- CSV de validación generado (300 filas + header). ✔ — *revisión humana de las 300 filas aún pendiente.*
 
 ---
 
