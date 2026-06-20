@@ -233,19 +233,19 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 
 ---
 
-## FASE 5 — Retriever híbrido + filtro NER (E4)
+## FASE 5 — Retriever híbrido + filtro NER (E4) ✅ COMPLETADA
 **Script:** `src/retriever.py`
 
-- [ ] **BM25** (`rank_bm25`) sobre el texto de todos los chunks (léxico).
-- [ ] **Denso** (FAISS de FASE 4) (semántico).
-- [ ] **Fusión**: normalizar scores y combinar (p. ej. suma ponderada o RRF) → **top-5**.
-- [ ] **Filtro NER**: extraer entidades de la consulta con spaCy; si menciona una entidad, **priorizar/filtrar** chunks cuyo `entities` la contenga (match case-insensitive).
-- [ ] (Opcional) **Reranker** cross-encoder `ms-marco` sobre el top-N antes de cortar a top-5.
-- [ ] API: `retrieve(query: str, k=5) -> list[chunk]`.
+- [x] **BM25** (`rank_bm25`) sobre el texto de todos los chunks (léxico).
+- [x] **Denso** (FAISS de FASE 4) (semántico).
+- [x] **Fusión**: **RRF** (Reciprocal Rank Fusion, k=60) sobre el top-100 candidatos de cada retriever → top-5. Se eligió RRF sobre suma ponderada de scores porque BM25 y coseno-FAISS viven en escalas no comparables; RRF solo usa rangos, evitando tener que normalizar/calibrar pesos.
+- [x] **Filtro NER**: entidades de la consulta extraídas con spaCy (mismo pipeline recortado de FASE 1); a los chunks cuyo `entities` (PER/ORG/LOC, case-insensitive, match exacto o por substring) contiene alguna entidad de la consulta se les suma un boost (+1.0) al score fusionado antes de cortar a top-k. Es un **boost priorizador**, no un filtro duro: si el NER no detecta nada o no hay coincidencias, no se excluye ningún resultado por error de NER.
+- [ ] (Opcional) Reranker cross-encoder `ms-marco` — no implementado, no es bloqueante para el criterio de aceptación.
+- [x] API: `retrieve(query: str, k=5, mode="hybrid"|"bm25"|"dense") -> list[chunk]`.
 
-**Criterio de aceptación:**
-- Función `retrieve()` operativa para BM25, dense e híbrido (config seleccionable).
-- Demo: consulta con entidad (ej. "Evo Morales") activa el filtro y se nota en los resultados.
+**Criterio de aceptación — verificado:**
+- `retrieve()` operativa en los 3 modos (bm25/dense/hybrid), config seleccionable por parámetro. ✔
+- Demo (`src/retriever.py` como script): consulta sin entidad ("fútbol boliviano torneo clausura") → `entidades={}`, `boost=False` en los 5 resultados. Consulta con entidad ("Evo Morales") → `entidades={'evo morales'}`, `boost=True` y los 5 resultados quedan enfocados específicamente en Evo Morales. ✔
 
 ---
 
