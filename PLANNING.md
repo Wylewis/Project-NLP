@@ -143,14 +143,14 @@ medio como fallback al construir la cita si `author` viene vacío.
 
 ---
 
-## FASE 1 — Enriquecimiento NER de chunks (E3)
+## FASE 1 — Enriquecimiento NER de chunks (E3) ✅ COMPLETADA
 **Script:** `src/enrich_ner.py` · **Entrada:** `eldeber_chunks.jsonl` · **Salida:** `data/chunks_ner.jsonl`
 
-- [ ] Cargar `es_core_news_lg`.
-- [ ] Procesar `text` de cada chunk con `nlp.pipe(..., batch_size=64)` (rápido, por lotes).
-- [ ] Añadir campo `entities = {"PER": [...], "ORG": [...], "LOC": [...]}` (dedup, normalizado a minúsculas para filtrado).
-- [ ] Conservar TODA la metadata original del chunk.
-- [ ] Usar `tqdm`; procesable en CPU.
+- [x] Cargar `es_core_news_lg` (con `disable=["morphologizer","parser","attribute_ruler","lemmatizer"]`, solo `tok2vec`+`ner`, para acelerar).
+- [x] Procesar `text` de cada chunk con `nlp.pipe(..., batch_size=64)` (rápido, por lotes). ~13 min en CPU para 18 491 chunks.
+- [x] Añadir campo `entities = {"PER": [...], "ORG": [...], "LOC": [...]}` (dedup, normalizado a minúsculas para filtrado).
+- [x] Conservar TODA la metadata original del chunk.
+- [x] Usar `tqdm`; procesable en CPU.
 
 ```python
 import spacy
@@ -163,9 +163,9 @@ chunk["entities"] = {
 }
 ```
 
-**Criterio de aceptación:**
-- `data/chunks_ner.jsonl` con 18 491 líneas, cada una con clave `entities`.
-- Spot-check: imprimir 3 chunks con entidades no vacías.
+**Criterio de aceptación — verificado:**
+- `data/chunks_ner.jsonl` con 18 491 líneas, cada una con clave `entities`. ✔
+- Spot-check: 3 chunks con entidades no vacías (p. ej. `evo morales`, `rodrigo paz`, `villa tunari`). ✔
 
 ---
 
