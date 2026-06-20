@@ -1,3 +1,4 @@
+import argparse
 import json
 
 from datasets import Dataset, DatasetDict
@@ -94,6 +95,10 @@ artículos es propiedad de El Deber; este dataset hereda esa restricción de uso
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--push", metavar="usuario/repo", help="Sube el dataset a HF Hub (privado) en vez de solo guardarlo local")
+    args = parser.parse_args()
+
     train = to_hf_dataset(load_split(config.QA_TRAIN))
     val = to_hf_dataset(load_split(config.QA_VAL))
     test = to_hf_dataset(load_split(config.QA_TEST))
@@ -106,12 +111,23 @@ def main():
 
     print(ds)
     print(f"\nGuardado en {HF_DATASET_DIR}")
-    print("\nPara subirlo a Hugging Face Hub (requiere HF_TOKEN, repo PRIVADO):")
-    print(
-        '  from datasets import load_from_disk\n'
-        f'  ds = load_from_disk("{HF_DATASET_DIR}")\n'
-        '  ds.push_to_hub("usuario/eldeber-qa", private=True, token="<tu HF_TOKEN>")'
-    )
+
+    if args.push:
+        if not config.HF_TOKEN:
+            raise SystemExit("Falta HF_TOKEN en .env")
+        ds.push_to_hub(args.push, private=True, token=config.HF_TOKEN)
+        from huggingface_hub import upload_file
+
+        upload_file(
+            path_or_fileobj=str(HF_DATASET_DIR / "README.md"),
+            path_in_repo="README.md",
+            repo_id=args.push,
+            repo_type="dataset",
+            token=config.HF_TOKEN,
+        )
+        print(f"\nSubido como privado -> https://huggingface.co/datasets/{args.push}")
+    else:
+        print("\nPara subirlo a Hugging Face Hub (privado), correr con --push usuario/repo")
 
 
 if __name__ == "__main__":

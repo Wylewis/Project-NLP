@@ -33,6 +33,7 @@ RAG_GEN_MODEL = os.getenv("RAG_GEN_MODEL", "mistralai/mistral-nemo")
 GEN_MODEL_OLLAMA = os.getenv("GEN_MODEL_OLLAMA", "llama3.1:8b")  # modelo realmente instalado localmente
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+HF_TOKEN = os.getenv("HF_TOKEN")
 
 QA_SAMPLE_ARTICLES = 2000
 QA_PAIRS_PER_ARTICLE = 3
