@@ -325,15 +325,17 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 - [x] **Pipeline RAG**: código completo y comiteado en git **local** (sin remoto de GitHub — decisión explícita del usuario en esta sesión). `README.md` con instrucciones de reproducción (`uv sync`, variables de entorno, orden de scripts por fase) ya escrito.
 - [ ] **Demo Gradio** en Hugging Face Spaces — no desplegado (requiere cuenta/token HF y decisión de visibilidad). Demo local validado end-to-end en FASE 7.
 - [x] **Informe técnico**: `proyecto_final.md` no existía en el proyecto (buscado y confirmado ausente) → se escribió `INFORME.md` desde cero con resultados reales de todas las fases + tabla RAGAS.
-- [ ] **Presentación** 15 min + demo en vivo — pendiente, a cargo del usuario (no automatizable).
+- [ ] **Presentación** 15 min + demo en vivo — **requisito sin confirmar**: viene del `proyecto_final.md` original, que nunca existió en este proyecto (buscado y confirmado ausente al inicio de la sesión). El usuario no tiene certeza de si su curso lo exige realmente. Queda como nota, no como entregable confirmado.
 
 ---
 
 ## Backlog (post FASE 8)
 
 🔴 **Alta prioridad**
-- [ ] Revisión humana **real** de los 300 pares de `notebooks/validacion_humana.csv` (lo que hay hoy es un proxy automatizado LLM-as-judge, documentado como tal en `reports/qa_quality.json`, no es la "validación humana" que pide el rubro original). Tras revisarlo a mano: `uv run python src/qa_validate_split.py --compute-quality`.
-- [ ] **Presentación** de 15 min + demo en vivo — a tu cargo (no automatizable), puedo ayudarte a armar el guion/slides si querés.
+- [ ] Revisión humana **real** de los 300 pares de `notebooks/validacion_humana.csv` (lo que hay hoy es un proxy automatizado LLM-as-judge, documentado como tal en `reports/qa_quality.json`, no es la "validación humana" que pide el rubro original). Decisión del usuario: queda pendiente para revisión humana real (no la hace Claude). Tras revisarlo a mano: `uv run python src/qa_validate_split.py --compute-quality`.
+
+⚪ **Sin confirmar / requiere verificación con el syllabus real del curso**
+- [ ] **Presentación** de 15 min + demo en vivo — ver nota en FASE 8: no hay fuente que confirme que es un requisito real de este curso (venía de un `proyecto_final.md` que nunca existió). Si resulta ser un requisito real, avisar para preparar guion/slides.
 
 🟡 **Media prioridad**
 - [ ] Crear el repo remoto en GitHub (privado, o público sin `eldeber-dataset/`/`data/*.json`) y hacer el push — necesito que crees el repo y me pases la URL.
