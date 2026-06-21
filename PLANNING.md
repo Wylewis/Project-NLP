@@ -338,7 +338,8 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 - [ ] **Presentación** de 15 min + demo en vivo — ver nota en FASE 8: no hay fuente que confirme que es un requisito real de este curso (venía de un `proyecto_final.md` que nunca existió). Si resulta ser un requisito real, avisar para preparar guion/slides.
 
 🟡 **Media prioridad**
-- [ ] Crear el repo remoto en GitHub (privado, o público sin `eldeber-dataset/`/`data/*.json`) y hacer el push — necesito que crees el repo y me pases la URL.
+- [x] Repo remoto en GitHub creado y pusheado: https://github.com/Wylewis/Project-NLP (privado, con dataset completo incluido — colaboradores conocidos, no redistribución pública). Colaborador `OjedaErwin123` invitado con permiso de escritura.
+- [ ] Invitar al resto del equipo como colaboradores (falta el username de GitHub de `lozadaleonn@gmail.com` y los que falten).
 - [ ] Desplegar `app.py` en Hugging Face Spaces (ya tenemos `HF_TOKEN`; falta decidir visibilidad pública/privada antes de subir).
 
 🟢 **Baja prioridad / opcional** (ninguno bloquea criterios de aceptación ya cumplidos)
