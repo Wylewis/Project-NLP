@@ -6,7 +6,6 @@ from sentence_transformers import SentenceTransformer
 
 import config
 import indexing
-from enrich_ner import DISABLE as SPACY_DISABLE
 
 RRF_K = 60
 DENSE_CANDIDATES = 100
@@ -46,7 +45,7 @@ class Retriever:
     def __init__(self):
         self.index, self.mapping = indexing.load_index(config.FAISS_INDEX_DIR)
         self.embed_model = SentenceTransformer(config.EMBED_MODEL)
-        self.nlp = spacy.load(config.SPACY_MODEL, disable=SPACY_DISABLE)
+        self.nlp = spacy.load(config.SPACY_MODEL, disable=config.SPACY_DISABLE)
 
         corpus_tokens = [tokenize(c["text"]) for c in self.mapping]
         self.bm25 = BM25Okapi(corpus_tokens)
