@@ -1,0 +1,10 @@
+gradio>=4.0.0
+faiss-cpu
+rank-bm25
+sentence-transformers
+spacy>=3.8.0
+https://github.com/explosion/spacy-models/releases/download/es_core_news_lg-3.8.0/es_core_news_lg-3.8.0-py3-none-any.whl
+openai
+python-dotenv
+tqdm
+tenacity
