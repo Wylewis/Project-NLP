@@ -8,7 +8,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 from tqdm import tqdm
 
 import config
-from text_utils import find_literal_answer
+from text_utils import find_literal_answer # función auxiliar que busca una respuesta en el texto
 
 SYSTEM_PROMPT = """Eres un anotador de datasets de QA extractivo (estilo SQuAD) para periodismo boliviano.
 
@@ -28,11 +28,35 @@ Devuelve SOLO un JSON válido, sin markdown ni texto adicional, con este formato
 
 
 def load_jsonl(path):
+    """
+    Lee un archivo JSONL y devuelve una lista de diccionarios.
+
+    Args:
+        path (Path): Ruta al archivo .jsonl
+
+    Returns:
+        list: Lista de objetos (diccionarios) del archivo.
+    """
+
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f]
 
 
 def stratified_sample(articles, n, seed=42):
+    """
+    Realiza un muestreo estratificado por categoría (category_label) de los artículos.
+    Mantiene la proporción de cada categoría en la muestra, redondeando para obtener
+    exactamente `n` elementos.
+
+    Args:
+        articles (list): Lista de artículos (cada uno con 'category_label').
+        n (int): Número total de artículos a muestrear.
+        seed (int): Semilla para reproducibilidad.
+
+    Returns:
+        list: Lista de artículos seleccionados (mezclados aleatoriamente).
+    """
+
     by_cat = defaultdict(list)
     for a in articles:
         by_cat[a["category_label"]].append(a)
@@ -54,21 +78,48 @@ def stratified_sample(articles, n, seed=42):
     rng.shuffle(sample)
     return sample
 
-
+# Decorador de reintentos para llamadas a la API del LLM
 @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=2, min=2, max=60))
 def call_llm(client, body):
+    """
+    Llama al LLM (modelo de chat) para generar preguntas y respuestas a partir del cuerpo del artículo.
+    Se reintenta hasta 5 veces con espera exponencial (2s, 4s, 8s, ... hasta 60s) ante fallos transitorios.
+
+    Args:
+        client: Cliente de OpenAI (u otro compatible).
+        body (str): Texto del artículo.
+
+    Returns:
+        str: Respuesta cruda del LLM (contenido de texto).
+    """
+
     response = client.chat.completions.create(
         model=config.QA_GEN_MODEL,
         messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": SYSTEM_PROMPT}, # prompt del sistema (definido en config)
             {"role": "user", "content": body},
         ],
-        temperature=0.3,
+        temperature=0.3, # baja temperatura para reducir variabilidad
     )
     return response.choices[0].message.content
 
 
 def parse_pairs(raw_content):
+    """
+    Extrae y parsea una lista JSON del contenido generado por el LLM.
+    Maneja casos donde el LLM envuelve la respuesta en bloques de código (```json ... ```)
+    o donde hay texto adicional alrededor.
+
+    Args:
+        raw_content (str): Salida cruda del LLM.
+
+    Returns:
+        list: Lista de pares (diccionarios con 'question' y 'answer').
+
+    Raises:
+        ValueError: Si la respuesta no es una lista JSON válida.
+    """
+
     text = raw_content.strip()
     if text.startswith("```"):
         text = text.strip("`")
@@ -82,18 +133,41 @@ def parse_pairs(raw_content):
         raise ValueError("respuesta no es una lista JSON")
     return pairs
 
-
+# Decorador de reintentos específico para errores de parseo (JSON o ValueError)
 @retry(
     stop=stop_after_attempt(3),
     wait=wait_exponential(multiplier=1, min=1, max=10),
     retry=retry_if_exception_type((json.JSONDecodeError, ValueError)),
 )
 def generate_pairs(client, body):
+    """
+    Genera pares de pregunta-respuesta llamando al LLM y parseando la salida.
+    Reintenta hasta 3 veces si el parseo falla (porque el LLM no devolvió JSON válido).
+
+    Args:
+        client: Cliente del LLM.
+        body (str): Texto del artículo.
+
+    Returns:
+        list: Lista de pares (diccionarios con 'question' y 'answer').
+    """
+
     content = call_llm(client, body)
     return parse_pairs(content)
 
 
 def load_done_article_ids(ndjson_path):
+    """
+    Carga los IDs de artículos ya procesados desde el archivo de salida (ndjson).
+    Sirve para reanudar la generación sin perder progreso.
+
+    Args:
+        ndjson_path (Path): Ruta al archivo ndjson de salida.
+
+    Returns:
+        set: Conjunto de IDs de artículos que ya tienen pares generados.
+    """
+
     if not ndjson_path.exists():
         return set()
     done = set()
@@ -104,6 +178,17 @@ def load_done_article_ids(ndjson_path):
 
 
 def build_squad(ndjson_path):
+    """
+    Convierte el archivo ndjson (con pares QA) al formato SQuAD 2.0 (similar al de Hugging Face).
+    Cada ejemplo tiene 'id', 'context', 'question' y 'answers' (con 'text' y 'answer_start').
+
+    Args:
+        ndjson_path (Path): Ruta al archivo con filas QA.
+
+    Returns:
+        list: Lista de ejemplos en formato SQuAD.
+    """
+
     squad = []
     with open(ndjson_path, encoding="utf-8") as f:
         for line in f:
@@ -148,6 +233,32 @@ def repair_boundaries(ndjson_path):
 
 
 def main():
+    """
+    Función principal que orquesta la generación del dataset QA.
+
+    Flujo:
+    1. Parsea argumentos de línea de comandos:
+        - --n-articles: número de artículos a muestrear (muestreo estratificado).
+        - --pairs-per-article: cuántos pares generar por artículo (se usa en el prompt del sistema).
+        - --ndjson-out: archivo de salida intermedio (ndjson).
+        - --final-out: archivo final en formato SQuAD (JSON).
+        - --stats-out: archivo de estadísticas (JSON).
+        - --repair-boundaries: modo reparación (sin LLM) para corregir límites de palabras.
+    2. Si se activa --repair-boundaries:
+        - Llama a repair_boundaries para corregir los pares existentes.
+        - Reconstruye el archivo SQuAD final y actualiza estadísticas.
+        - Termina.
+    3. Si no, carga los artículos, aplica muestreo estratificado.
+    4. Carga los IDs ya procesados para reanudar.
+    5. Para cada artículo pendiente:
+        - Llama al LLM (con reintentos) para generar pares.
+        - Valida cada par: pregunta y respuesta no vacías, y que la respuesta se encuentre en el contexto
+            (usando find_literal_answer, que maneja límites de palabras).
+        - Guarda los pares válidos en el ndjson.
+    6. Al finalizar, convierte el ndjson a formato SQuAD, calcula estadísticas (distribución por categoría)
+        y guarda todo.
+    """
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--n-articles", type=int, default=config.QA_SAMPLE_ARTICLES)
     parser.add_argument("--pairs-per-article", type=int, default=config.QA_PAIRS_PER_ARTICLE)
