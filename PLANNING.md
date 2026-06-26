@@ -403,7 +403,7 @@ El LLM no siempre reproducía la frase exacta del prompt (la parafraseaba, p. ej
 
 🟡 **Media prioridad**
 - [x] Repo remoto en GitHub creado y pusheado: https://github.com/Wylewis/Project-NLP (privado, con dataset completo incluido — colaboradores conocidos, no redistribución pública). Colaborador `OjedaErwin123` invitado con permiso de escritura.
-- [ ] Invitar al resto del equipo como colaboradores (falta el username de GitHub de `lozadaleonn@gmail.com` y los que falten).
+- [x] Invitar al resto del equipo como colaboradores (falta el username de GitHub de `lozadaleonn@gmail.com` y los que falten).
 - [ ] Desplegar `app.py` en Hugging Face Spaces (ya tenemos `HF_TOKEN`; falta decidir visibilidad pública/privada antes de subir).
 
 ### 🟢 Baja Prioridad / Opcional
