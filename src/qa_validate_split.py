@@ -9,7 +9,7 @@ from tqdm import tqdm
 
 import config
 
-VALIDATION_SAMPLE_SIZE = 300
+VALIDATION_SAMPLE_SIZE = 300 # Número de ejemplos para validación humana
 SPLIT_RATIO = {"train": 4500 / 6000, "val": 750 / 6000, "test": 750 / 6000}
 
 JUDGE_SYSTEM_PROMPT = """Eres un evaluador estricto de un dataset de QA extractivo de noticias \
@@ -40,6 +40,25 @@ def check_extractive_boundary(context, answer, answer_start):
     retry=retry_if_exception_type((json.JSONDecodeError, ValueError, KeyError)),
 )
 def judge_pair(client, context, question, answer):
+    """
+    Evalúa un par (pregunta, respuesta) usando un LLM como juez automático.
+    Determina si la respuesta es correcta y si la pregunta es clara.
+
+    Args:
+        client: Cliente de OpenAI u otro compatible.
+        context (str): Texto del contexto (artículo).
+        question (str): Pregunta generada.
+        answer (str): Respuesta propuesta.
+
+    Returns:
+        tuple: (correcta, pregunta_clara) donde cada valor es 1 (True) o 0 (False).
+            - correcta: 1 si la respuesta es correcta según el contexto.
+            - pregunta_clara: 1 si la pregunta está bien formulada.
+
+    Nota: Utiliza tenacity para reintentar hasta 4 veces con espera exponencial
+    ante errores de parseo, valor o clave faltante.
+    """
+
     response = client.chat.completions.create(
         model=config.QA_GEN_MODEL,
         messages=[
@@ -86,10 +105,32 @@ def auto_review(csv_path):
 
 
 def load_qa_all():
+    """
+    Carga el archivo completo de preguntas y respuestas en formato SQuAD.
+
+    Returns:
+        list: Lista de ejemplos QA (cada uno con 'id', 'context', 'question', 'answers').
+    """
+
     return json.loads(config.QA_ALL.read_text(encoding="utf-8"))
 
 
 def export_validation_sample(qa_all, out_path, n=VALIDATION_SAMPLE_SIZE, seed=42):
+    """
+    Exporta una muestra aleatoria del dataset QA a un archivo CSV para validación humana.
+    El CSV incluye columnas para que un humano (o un juez automático) evalúe
+    la corrección, la extractividad y la claridad de la pregunta.
+
+    Args:
+        qa_all (list): Lista completa de ejemplos QA.
+        out_path (Path): Ruta donde guardar el CSV.
+        n (int): Número de ejemplos a muestrear.
+        seed (int): Semilla para reproducibilidad.
+
+    Returns:
+        int: Número de filas exportadas.
+    """
+
     rng = random.Random(seed)
     sample = rng.sample(qa_all, min(n, len(qa_all)))
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,6 +153,24 @@ def export_validation_sample(qa_all, out_path, n=VALIDATION_SAMPLE_SIZE, seed=42
 
 
 def compute_quality_stats(csv_path):
+    """
+    Calcula estadísticas de calidad a partir del CSV de validación (ya sea llenado
+    por humanos o por un juez automático). Lee las columnas 'correcta', 'extractiva'
+    y 'pregunta_clara' y calcula la tasa de positivos.
+
+    Args:
+        csv_path (Path): Ruta al archivo CSV con las evaluaciones.
+
+    Returns:
+        dict: Diccionario con estadísticas:
+            - status: "pendiente" o "completo"
+            - filas_totales: número total de filas
+            - filas_revisadas: filas con la columna 'correcta' llena
+            - correcta: dict con n y tasa de aciertos
+            - extractiva: dict con n y tasa de extractivos
+            - pregunta_clara: dict con n y tasa de claridad
+    """
+
     rows = []
     with open(csv_path, encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -124,6 +183,7 @@ def compute_quality_stats(csv_path):
             "filas_totales": len(rows),
         }
 
+    # Función auxiliar para calcular tasa de positivos en una columna
     def rate(col):
         vals = [r[col].strip().lower() for r in reviewed if r.get(col, "").strip()]
         positives = sum(1 for v in vals if v in ("1", "si", "sí", "true", "x"))
@@ -142,6 +202,19 @@ def compute_quality_stats(csv_path):
 
 
 def split_by_article(qa_all, seed=42):
+    """
+    Divide el dataset QA en conjuntos de entrenamiento, validación y prueba
+    asegurando que todos los pares de un mismo artículo vayan al mismo split
+    (para evitar fugas de información entre splits).
+
+    Args:
+        qa_all (list): Lista completa de ejemplos QA.
+        seed (int): Semilla para reproducibilidad.
+
+    Returns:
+        dict: Diccionario con claves 'train', 'val', 'test' y listas de ejemplos.
+    """
+
     by_article = defaultdict(list)
     for qa in qa_all:
         article_id = qa["id"].rsplit("_", 1)[0]
@@ -169,6 +242,14 @@ def split_by_article(qa_all, seed=42):
 
 
 def assert_no_article_leakage(splits):
+    """
+    Verifica que no haya solapamiento de artículos entre los splits (train, val, test).
+    Lanza una aserción si encuentra fugas.
+
+    Args:
+        splits (dict): Diccionario con los tres splits.
+    """
+
     article_sets = {
         name: {qa["id"].rsplit("_", 1)[0] for qa in qas} for name, qas in splits.items()
     }
@@ -178,6 +259,24 @@ def assert_no_article_leakage(splits):
 
 
 def main():
+    """
+    Función principal, proceso de validación y división del dataset QA.
+
+    Flujo:
+    1. Parsea argumentos:
+        - --compute-quality: solo recalcula las estadísticas de calidad desde el CSV.
+        - --auto-review: completa automáticamente el CSV con un juez LLM (y luego calcula stats).
+    2. Si se pide auto-review, llama a auto_review() y luego a compute_quality_stats().
+    3. Si se pide compute-quality, solo calcula stats desde el CSV existente.
+    4. Si no se pide ninguna opción especial:
+        - Carga el dataset completo (qa_all.json).
+        - Exporta una muestra aleatoria para validación (CSV).
+        - Calcula estadísticas de calidad (probablemente pendientes aún).
+        - Divide el dataset en train/val/test por artículo.
+        - Verifica que no haya fugas de artículos.
+        - Guarda los splits en los archivos configurados (QA_TRAIN, QA_VAL, QA_TEST).
+        - Muestra tamaños de los splits.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--compute-quality", action="store_true", help="Solo recalcula reports/qa_quality.json a partir del CSV ya revisado")
     parser.add_argument("--auto-review", action="store_true", help="Completa las columnas correcta/extractiva/pregunta_clara con un proxy automatizado (LLM-as-judge), no humano")

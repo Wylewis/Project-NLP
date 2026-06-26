@@ -9,10 +9,41 @@ HF_DATASET_DIR = config.DATA_DIR / "hf_dataset"
 
 
 def load_split(path):
+    """
+    Carga un archivo JSON (no JSONL) que contiene una lista de ejemplos de QA.
+    
+    Args:
+        path (Path): Ruta al archivo .json (o .jsonl si se usa read_text)
+        
+    Returns:
+        list: Lista de diccionarios con los campos 'id', 'context', 'question', 'answers'.
+    """
+
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def to_hf_dataset(rows):
+    """
+    Convierte una lista de ejemplos de QA al formato de Dataset de Hugging Face.
+    
+    El formato de entrada esperado es:
+        {
+            "id": str,
+            "context": str,
+            "question": str,
+            "answers": {
+                "text": list[str],       # lista con una única respuesta (SQuAD-style)
+                "answer_start": list[int]  # posición de inicio de la respuesta en el contexto
+            }
+        }
+    
+    Args:
+        rows (list): Lista de diccionarios con los campos QA.
+        
+    Returns:
+        Dataset: Objeto Dataset de Hugging Face listo para usar en entrenamiento/evaluación.
+    """
+
     return Dataset.from_list(
         [
             {
@@ -95,6 +126,24 @@ artículos es propiedad de El Deber; este dataset hereda esa restricción de uso
 
 
 def main():
+    """
+    Función principal que orquesta la creación y publicación del dataset QA.
+
+    Flujo:
+    1. Parsea argumentos de línea de comandos: --push (opcional) para subir al Hub.
+    2. Carga los tres splits (train, validation, test) desde los archivos configurados.
+    3. Convierte cada split a Dataset de Hugging Face.
+    4. Agrupa los tres splits en un DatasetDict (estructura estándar para datasets con splits).
+    5. Guarda el dataset localmente en formato `datasets` (carpeta con varios archivos).
+    6. Escribe un README.md en esa misma carpeta.
+    7. Si se proporciona el argumento --push:
+        - Verifica que exista el token de Hugging Face en config.HF_TOKEN.
+        - Sube el dataset al Hub como repositorio privado.
+        - También sube el README.md mediante la API de upload_file.
+        - Muestra la URL de acceso.
+        En caso contrario, solo informa que no se subió y da una pista para hacerlo.
+    """
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--push", metavar="usuario/repo", help="Sube el dataset a HF Hub (privado) en vez de solo guardarlo local")
     args = parser.parse_args()
