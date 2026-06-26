@@ -401,10 +401,10 @@ El LLM no siempre reproducía la frase exacta del prompt (la parafraseaba, p. ej
 
 - [ ] **Presentación de 15 minutos + demo en vivo** — véase nota en Fase 8: no existe fuente que confirme que es un requisito real del curso (provenía de un `proyecto_final.md` que nunca existió). Si se confirma como requisito obligatorio, se procederá a preparar el guion y las diapositivas.
 
-### 🟡 Media Prioridad
-
-- [ ] Creación del repositorio remoto en GitHub (privado, o público sin `eldeber-dataset/` ni `data/*.json`) y realización del push — requiere que el usuario cree el repositorio y proporcione la URL.
-- [ ] Despliegue de `app.py` en Hugging Face Spaces (el `HF_TOKEN` ya está disponible; falta definir la visibilidad pública/privada antes de subir).
+🟡 **Media prioridad**
+- [x] Repo remoto en GitHub creado y pusheado: https://github.com/Wylewis/Project-NLP (privado, con dataset completo incluido — colaboradores conocidos, no redistribución pública). Colaborador `OjedaErwin123` invitado con permiso de escritura.
+- [ ] Invitar al resto del equipo como colaboradores (falta el username de GitHub de `lozadaleonn@gmail.com` y los que falten).
+- [ ] Desplegar `app.py` en Hugging Face Spaces (ya tenemos `HF_TOKEN`; falta decidir visibilidad pública/privada antes de subir).
 
 ### 🟢 Baja Prioridad / Opcional
 

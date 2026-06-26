@@ -23,6 +23,7 @@ QA_TEST = DATA_DIR / "qa_test.json"
 
 EMBED_MODEL = "intfloat/multilingual-e5-base"
 SPACY_MODEL = "es_core_news_lg"
+SPACY_DISABLE = ["morphologizer", "parser", "attribute_ruler", "lemmatizer"]
 TOP_K = 5
 
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter")  # "openrouter" | "ollama"

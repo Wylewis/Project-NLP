@@ -55,4 +55,4 @@ with gr.Blocks(title="El Deber — RAG de noticias bolivianas") as demo:
     pregunta.submit(responder, inputs=[pregunta, modo, mostrar_chunks], outputs=[respuesta, fuentes, chunks_out])
 
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(server_name="0.0.0.0")
