@@ -1,87 +1,95 @@
-# PLANNING — El Deber NLP Suite (QA + RAG)
-
-> **Para Claude Code.** Documento de ejecución técnico. Fuente de alcance: `proyecto_final.md`.
-> Trabaja **fase por fase**, en orden. No avances de fase sin cumplir sus **criterios de aceptación**.
-> Al terminar cada fase: marca los checkboxes, imprime los conteos verificados y haz `git commit`.
+# Plan de Ejecución Técnica
+## El Deber NLP Suite — Sistema QA + RAG
 
 ---
 
-## 0. Datos reales del dataset (confirmados por README)
+## Resumen del Proyecto
 
-> ⚠️ Estos valores **sobrescriben** los del `proyecto_final.md` (que tenía cifras estimadas distintas).
+El presente documento constituye el plan de ejecución técnica del proyecto *El Deber NLP Suite*, orientado al desarrollo de un sistema de Pregunta-Respuesta (QA) y Generación Aumentada por Recuperación (RAG) sobre el corpus periodístico del medio boliviano El Deber. El documento se encuentra estructurado por fases secuenciales, cada una con criterios de aceptación verificables. No se avanzará de fase sin la validación de dichos criterios. Al concluir cada fase, se registrarán los resultados verificados y se realizará un `git commit` correspondiente.
 
-| Métrica | Valor real |
+> Documento de referencia de alcance: `proyecto_final.md`.
+
+---
+
+## Datos Reales del Dataset
+
+> Los valores consignados a continuación **reemplazan** las cifras estimadas del documento `proyecto_final.md`.
+
+| Métrica | Valor confirmado |
 |---|---|
-| Artículos únicos | **11 561** |
-| Chunks RAG ya generados | **18 491** |
-| Rango fechas | 2020-06-17 → 2026-02-28 |
+| Artículos únicos | 11 561 |
+| Chunks RAG generados | 18 491 |
+| Rango de fechas | 2020-06-17 → 2026-02-28 |
 | Palabras totales | 6 298 430 |
 | Idioma | es-BO |
 
-**Hecho clave:** `eldeber_chunks.jsonl` **YA EXISTE** (chunks ~500 palabras, overlap 100). **NO regenerar chunks.** Solo falta **enriquecerlos con NER**.
+**Hecho clave:** el archivo `eldeber_chunks.jsonl` ya existe, con fragmentos de aproximadamente 500 palabras y solapamiento de 100. No se procederá a regenerar los chunks; únicamente se realizará su enriquecimiento con NER.
 
-### Archivos del dataset (en `eldeber-dataset/`)
-- `eldeber_dataset.jsonl` — 1 artículo/línea, texto completo + metadatos.
-- `eldeber_dataset.csv` — igual, tabular (tags separados por `|`).
-- `eldeber_chunks.jsonl` — fragmentos para RAG (sin NER aún).
+### Archivos del Dataset (ubicados en `eldeber-dataset/`)
+
+- `eldeber_dataset.jsonl` — un artículo por línea, con texto completo y metadatos.
+- `eldeber_dataset.csv` — equivalente tabular (etiquetas separadas por `|`).
+- `eldeber_chunks.jsonl` — fragmentos para RAG (sin NER incorporado aún).
 - `samples/` — primeras 5 filas de cada archivo.
 
-### Esquema artículo (`eldeber_dataset.jsonl`)
+### Esquema del Artículo (`eldeber_dataset.jsonl`)
+
 `id` · `url` · `title` · `subtitle` · `date` · `author` · `category` · `category_label` · `body` · `tags[]` · `word_count` · `char_count`
 
-### Esquema chunk (`eldeber_chunks.jsonl`)
+### Esquema del Chunk (`eldeber_chunks.jsonl`)
+
 `chunk_id` (`{article_id}_{chunk_index}`) · `article_id` · `url` · `title` · `date` · `category` · `author` · `chunk_index` · `total_chunks` · `text`
 
-> **Para QA** usar `body` de los artículos como contexto.
-> **Para RAG** indexar los chunks (ya traen metadata para citar fuente).
+> Para las tareas QA se utilizará el campo `body` de los artículos como contexto.
+> Para la indexación RAG se emplearán los chunks, los cuales incluyen metadatos para la citación de fuentes.
 
 ---
 
-## 1. Entorno
+## Configuración del Entorno
 
 **Ruta raíz de trabajo:**
 ```
 /home/wylewis/Documents/materias/5toSemestre/NLP
 ```
-La carpeta `eldeber-dataset/` ya está descomprimida ahí dentro.
+La carpeta `eldeber-dataset/` se encuentra descomprimida en dicha ruta.
 
-### Estructura objetivo del repo
+### Estructura Objetivo del Repositorio
 
 ```
 NLP/
-├── eldeber-dataset/                  # YA EXISTE (no tocar contenido original)
+├── eldeber-dataset/                  # Existente (no modificar contenido original)
 │   ├── eldeber_dataset.jsonl
 │   ├── eldeber_dataset.csv
 │   ├── eldeber_chunks.jsonl
 │   └── samples/
-├── data/                             # artefactos generados
-│   ├── chunks_ner.jsonl              # chunks + entidades PER/ORG/LOC
-│   ├── qa_all.json                   # ~6000 pares (SQuAD)
-│   ├── qa_train.json                 # 4500
-│   ├── qa_val.json                   # 750
-│   ├── qa_test.json                  # 750 (benchmark RAG)
-│   └── faiss_index/                  # índice + store de chunks
+├── data/                             # Artefactos generados
+│   ├── chunks_ner.jsonl              # Chunks enriquecidos con entidades PER/ORG/LOC
+│   ├── qa_all.json                   # ~6000 pares en formato SQuAD
+│   ├── qa_train.json                 # 4500 pares
+│   ├── qa_val.json                   # 750 pares
+│   ├── qa_test.json                  # 750 pares (benchmark RAG)
+│   └── faiss_index/                  # Índice vectorial + store de chunks
 ├── src/
-│   ├── config.py                     # rutas, modelos, constantes
-│   ├── inspect_dataset.py            # FASE 0
-│   ├── enrich_ner.py                 # FASE 1
-│   ├── qa_generate.py                # FASE 2
-│   ├── qa_validate_split.py          # FASE 3
-│   ├── qa_finetune.py                # FASE 3 (opcional)
-│   ├── indexing.py                   # FASE 4
-│   ├── retriever.py                  # FASE 5
-│   ├── rag_pipeline.py               # FASE 6
-│   └── evaluate_ragas.py             # FASE 7
-├── app.py                            # FASE 7 — Gradio
-├── reports/                          # métricas json + tablas
-├── notebooks/                        # validación humana
-├── tests/                            # checks de conteo/formato
-├── .env.example                      # OPENROUTER_API_KEY, etc.
+│   ├── config.py                     # Rutas, modelos y constantes globales
+│   ├── inspect_dataset.py            # Fase 0
+│   ├── enrich_ner.py                 # Fase 1
+│   ├── qa_generate.py                # Fase 2
+│   ├── qa_validate_split.py          # Fase 3
+│   ├── qa_finetune.py                # Fase 3 (opcional)
+│   ├── indexing.py                   # Fase 4
+│   ├── retriever.py                  # Fase 5
+│   ├── rag_pipeline.py               # Fase 6
+│   └── evaluate_ragas.py             # Fase 7
+├── app.py                            # Fase 7 — Interfaz Gradio
+├── reports/                          # Métricas JSON y tablas
+├── notebooks/                        # Validación manual
+├── tests/                            # Verificaciones de conteo y formato
+├── .env.example                      # OPENROUTER_API_KEY y variables de entorno
 ├── pyproject.toml
 └── README.md
 ```
 
-### Bootstrap
+### Inicialización del Entorno (Bootstrap)
 
 ```bash
 cd /home/wylewis/Documents/materias/5toSemestre/NLP
@@ -92,30 +100,26 @@ uv add spacy && uv run python -m spacy download es_core_news_lg
 uv add langchain langchain-community
 uv add gradio ragas openai
 uv add python-dotenv tqdm pandas
-# Llama-3 local (fallback sin costo, ya hay GPU + ollama instalados):
+# Modelo local Llama-3 (fallback sin costo, entorno con GPU + ollama):
 #   ollama pull llama3
 git init && git add -A && git commit -m "chore: bootstrap entorno"
 ```
 
-> **Decisión de modelo LLM:** el entorno no tiene `OPENAI_API_KEY`, pero sí hay
-> una **API key de OpenRouter** (`OPENROUTER_API_KEY` en `.env`) dando acceso a
-> `mistralai/mistral-nemo`, y `ollama` instalado localmente con GPU (RTX 3060)
-> como respaldo gratuito. OpenRouter expone una **API compatible con OpenAI**
-> (`base_url=https://openrouter.ai/api/v1`), así que se usa el SDK `openai`
-> apuntado a ese endpoint — no el SDK nativo de Mistral. Generación QA (FASE 2)
-> y RAG (FASE 6) usan OpenRouter/`mistral-nemo` por defecto; Ollama/`llama3`
-> queda como fallback local conmutable por `.env`, sin tocar código.
+### Decisión de Modelo LLM
 
-`src/config.py` debe centralizar:
+El entorno no dispone de `OPENAI_API_KEY`; sin embargo, cuenta con una API key de OpenRouter (`OPENROUTER_API_KEY` en `.env`) con acceso al modelo `mistralai/mistral-nemo`, y con `ollama` instalado localmente sobre GPU (RTX 3060) como alternativa de respaldo gratuita. OpenRouter expone una API compatible con OpenAI (`base_url=https://openrouter.ai/api/v1`), por lo que se utiliza el SDK `openai` apuntado a dicho endpoint, sin recurrir al SDK nativo de Mistral. La generación QA (Fase 2) y RAG (Fase 6) emplean OpenRouter/`mistral-nemo` por defecto; Ollama/`llama3` queda disponible como alternativa local conmutable mediante `.env`, sin requerir modificaciones en el código.
+
+### Configuración Centralizada (`src/config.py`)
+
 ```python
 DATASET_DIR = "eldeber-dataset"
 ARTICLES = f"{DATASET_DIR}/eldeber_dataset.jsonl"
 CHUNKS    = f"{DATASET_DIR}/eldeber_chunks.jsonl"
 EMBED_MODEL = "intfloat/multilingual-e5-base"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-QA_GEN_MODEL = "mistralai/mistral-nemo"   # generación de pares QA (FASE 2), vía OpenRouter
-RAG_GEN_MODEL = "mistralai/mistral-nemo"  # generador de respuestas RAG (FASE 6), vía OpenRouter
-GEN_MODEL_OLLAMA = "llama3"               # fallback local sin costo (FASE 2/6)
+QA_GEN_MODEL = "mistralai/mistral-nemo"   # Generación de pares QA (Fase 2), vía OpenRouter
+RAG_GEN_MODEL = "mistralai/mistral-nemo"  # Generador de respuestas RAG (Fase 6), vía OpenRouter
+GEN_MODEL_OLLAMA = "llama3"               # Fallback local sin costo (Fases 2 y 6)
 LLM_PROVIDER = "openrouter"               # "openrouter" | "ollama" — conmutable por .env
 SPACY_MODEL = "es_core_news_lg"
 TOP_K = 5
@@ -123,34 +127,65 @@ TOP_K = 5
 
 ---
 
-## FASE 0 — Inspección y verificación del dataset ✅ COMPLETADA
-**Script:** `src/inspect_dataset.py`
+## Mapa de Dependencias
 
-- [x] Cargar `eldeber_dataset.jsonl` y `eldeber_chunks.jsonl`.
-- [x] Imprimir: nº artículos, nº chunks, campos presentes, % con fecha/tags, distribución por `category_label`.
-- [x] Validar esquema: que todo artículo tenga `id, body, url, title, date, author, category_label`.
-- [x] Validar que cada chunk referencia un `article_id` existente.
-
-**Criterio de aceptación — verificado:**
-- Artículos = **11 561**. Chunks = **18 491**. ✔
-- 0 chunks huérfanos (article_id sin artículo). ✔
-- Reporte guardado en `reports/dataset_stats.json`. ✔
-
-**Hallazgo no documentado en el README:** `author` falta en **1665 artículos (14.4%)**
-(probablemente notas de agencia/redacción sin firma individual). No es bloqueante:
-tratar `author` como opcional en FASE 6 (citación) — usar `"EL DEBER"` o el slug del
-medio como fallback al construir la cita si `author` viene vacío.
+```
+Fase 0 (Inspección)
+   │
+   ├──> Fase 1 (NER) ──> Fase 4 (FAISS) ──> Fase 5 (Retriever) ──┐
+   │                                                               ├──> Fase 7 (RAGAS + Demo) ──> Fase 8
+   └──> Fase 2 (Generación QA) ──> Fase 3 (Split/Validación) ─────┤          ▲
+                                              Fase 6 (RAG gen) ───┘───────────┘
+```
 
 ---
 
-## FASE 1 — Enriquecimiento NER de chunks (E3) ✅ COMPLETADA
+## Reglas de Ejecución
+
+1. No se regenerarán los chunks: ya existen. Solo se procederá a su enriquecimiento (Fase 1).
+2. Se utilizarán los **campos reales** del esquema (`category_label`, `id`, `body`...), no los del `proyecto_final.md`.
+3. Al cierre de cada fase se verificarán e imprimirán los conteos correspondientes.
+4. Todo artefacto generado se depositará en `data/` o `reports/`; nunca se modificará el contenido de `eldeber-dataset/`.
+5. Las claves de API se gestionarán mediante `.env` (sin hardcodeo). Se creará `.env.example` con `OPENROUTER_API_KEY=` y `LLM_PROVIDER=openrouter|ollama` para conmutar al fallback local sin modificar código.
+6. Se realizará un `git commit` por fase con el mensaje `feat(faseN): ...`.
+7. Ante el fallo de una llamada LLM, se reintentará con backoff exponencial; el progreso ya generado no se perderá.
+
+---
+
+## Fase 0 — Inspección y Verificación del Dataset ✅ Completada
+
+**Script:** `src/inspect_dataset.py`
+
+### Tareas Ejecutadas
+
+- [x] Carga de `eldeber_dataset.jsonl` y `eldeber_chunks.jsonl`.
+- [x] Impresión de: número de artículos, número de chunks, campos presentes, porcentaje con fecha/etiquetas y distribución por `category_label`.
+- [x] Validación de esquema: confirmación de que todo artículo contiene `id`, `body`, `url`, `title`, `date`, `author` y `category_label`.
+- [x] Validación de que cada chunk referencia un `article_id` existente.
+
+### Criterios de Aceptación — Verificados
+
+- Artículos = **11 561**. Chunks = **18 491**. ✔
+- 0 chunks huérfanos (sin artículo de referencia). ✔
+- Reporte guardado en `reports/dataset_stats.json`. ✔
+
+### Hallazgo No Documentado en el README
+
+El campo `author` está ausente en **1 665 artículos (14.4%)**, correspondientes probablemente a notas de agencia o de redacción sin firma individual. Este hallazgo no es bloqueante: en la Fase 6 (citación) se tratará `author` como campo opcional, utilizando `"EL DEBER"` o el slug del medio como valor de reemplazo cuando el campo venga vacío.
+
+---
+
+## Fase 1 — Enriquecimiento NER de Chunks ✅ Completada
+
 **Script:** `src/enrich_ner.py` · **Entrada:** `eldeber_chunks.jsonl` · **Salida:** `data/chunks_ner.jsonl`
 
-- [x] Cargar `es_core_news_lg` (con `disable=["morphologizer","parser","attribute_ruler","lemmatizer"]`, solo `tok2vec`+`ner`, para acelerar).
-- [x] Procesar `text` de cada chunk con `nlp.pipe(..., batch_size=64)` (rápido, por lotes). ~13 min en CPU para 18 491 chunks.
-- [x] Añadir campo `entities = {"PER": [...], "ORG": [...], "LOC": [...]}` (dedup, normalizado a minúsculas para filtrado).
-- [x] Conservar TODA la metadata original del chunk.
-- [x] Usar `tqdm`; procesable en CPU.
+### Tareas Ejecutadas
+
+- [x] Carga del modelo `es_core_news_lg` con `disable=["morphologizer","parser","attribute_ruler","lemmatizer"]` (solo `tok2vec` y `ner`), para optimizar la velocidad de procesamiento.
+- [x] Procesamiento del campo `text` de cada chunk mediante `nlp.pipe(..., batch_size=64)`. Tiempo aproximado: 13 minutos en CPU para 18 491 chunks.
+- [x] Incorporación del campo `entities = {"PER": [...], "ORG": [...], "LOC": [...]}` con deduplicación y normalización a minúsculas para facilitar el filtrado posterior.
+- [x] Preservación íntegra de los metadatos originales de cada chunk.
+- [x] Uso de `tqdm` para seguimiento del progreso; procesable en CPU.
 
 ```python
 import spacy
@@ -163,26 +198,31 @@ chunk["entities"] = {
 }
 ```
 
-**Criterio de aceptación — verificado:**
-- `data/chunks_ner.jsonl` con 18 491 líneas, cada una con clave `entities`. ✔
-- Spot-check: 3 chunks con entidades no vacías (p. ej. `evo morales`, `rodrigo paz`, `villa tunari`). ✔
+### Criterios de Aceptación — Verificados
+
+- `data/chunks_ner.jsonl` con 18 491 líneas, cada una con la clave `entities`. ✔
+- Verificación spot-check: 3 chunks con entidades no vacías (p. ej. `evo morales`, `rodrigo paz`, `villa tunari`). ✔
 
 ---
 
-## FASE 2 — Generación dataset QA (E1) ✅ COMPLETADA
-**Script:** `src/qa_generate.py` · **Entrada:** artículos (`body`) · **Salida:** `data/qa_all.json` (SQuAD)
+## Fase 2 — Generación del Dataset QA ✅ Completada
 
-- [x] **Muestreo estratificado por `category_label`**: 2 000 artículos proporcionales a la distribución real.
-- [x] Para cada artículo, llamar al LLM (**OpenRouter** — `mistralai/mistral-nemo`, vía SDK `openai` con `base_url` propio) pidiendo **3 pares** QA.
-- [x] Respuestas **extractivas**: substring literal de `body`. `extract_answer_start()` hace match case/espacio-insensible pero el texto final guardado SIEMPRE se recorta directamente de `body` (garantiza extractividad real, no solo búsqueda exacta); se **descarta** el par si no hay match ni siquiera normalizado.
-- [x] Guardado en **formato SQuAD v1.1** (`context`, `id`, `question`, `answers:{text:[...], answer_start:[...]}`).
-- [x] Persistencia incremental (`data/qa_all.ndjson`, append) + reintentos con backoff (tenacity) tanto para errores de red como de parseo JSON; resumible (detecta artículos ya procesados y solo reintenta pendientes).
+**Script:** `src/qa_generate.py` · **Entrada:** artículos (campo `body`) · **Salida:** `data/qa_all.json` (formato SQuAD)
 
-**Nota de calidad real:** el prompt inicial (genérico, temperature=0.7) tuvo solo 33% de aceptación
-por paráfrasis del modelo. Se reforzó el prompt (instrucciones explícitas anti-paráfrasis,
-ejemplos de qué NO hacer) y se bajó `temperature=0.3` → subió a 83%+ de aceptación.
+### Tareas Ejecutadas
 
-**SYSTEM prompt:**
+- [x] **Muestreo estratificado por `category_label`**: 2 000 artículos seleccionados de forma proporcional a la distribución real por categoría.
+- [x] Generación de **3 pares QA** por artículo mediante llamada al LLM (OpenRouter — `mistralai/mistral-nemo`, vía SDK `openai` con `base_url` personalizado).
+- [x] Respuestas **extractivas**: la respuesta debe ser un substring literal del campo `body`. La función `extract_answer_start()` realiza una búsqueda insensible a mayúsculas/minúsculas y espacios, pero el texto final almacenado siempre se extrae directamente de `body`, garantizando extractividad real. El par se descarta si no se encuentra coincidencia ni siquiera de forma normalizada.
+- [x] Almacenamiento en **formato SQuAD v1.1** (`context`, `id`, `question`, `answers:{text:[...], answer_start:[...]}`).
+- [x] Persistencia incremental (`data/qa_all.ndjson`, modo append) con reintentos mediante backoff exponencial (librería `tenacity`), tanto para errores de red como de parseo JSON. El proceso es reanudable: detecta artículos ya procesados y solo reintenta los pendientes.
+
+### Nota de Calidad
+
+El prompt inicial (genérico, `temperature=0.7`) obtuvo únicamente un 33% de aceptación debido a paráfrasis del modelo. Tras reforzar el prompt con instrucciones explícitas anti-paráfrasis y ejemplos de conductas no deseadas, y reducir `temperature=0.3`, la tasa de aceptación ascendió al 83% o más.
+
+**System prompt utilizado:**
+
 ```
 Eres un experto en periodismo boliviano. Dado el siguiente artículo, genera 3
 pares pregunta-respuesta en español. Las respuestas deben ser frases LITERALES
@@ -191,74 +231,92 @@ Devuelve SOLO JSON válido, sin markdown ni texto adicional:
 [{"question": "...", "answer": "..."}]
 ```
 
-**Criterio de aceptación — verificado:**
-- **5 175 pares** (objetivo ~6 000, mínimo aceptable ≥ 5 000 — cumplido). 1985/2000 artículos con ≥1 par; solo 2 artículos fallaron persistentemente tras 6 reintentos combinados (0.1% de la muestra, descartados). ✔
-- **100 % de respuestas verificadas** como substring exacto de su contexto (5175/5175). ✔
-- `reports/qa_gen_stats.json`: pares generados, descartados, pares/categoría. ✔
+### Criterios de Aceptación — Verificados
+
+- **5 175 pares** generados (objetivo ~6 000; mínimo aceptable ≥ 5 000 — cumplido). De los 2 000 artículos muestreados, 1 985 produjeron al menos un par; solo 2 fallaron persistentemente tras 6 reintentos (0.1% de la muestra, descartados). ✔
+- **100% de respuestas** verificadas como substring exacto de su contexto (5 175/5 175). ✔
+- Reporte guardado en `reports/qa_gen_stats.json` con pares generados, descartados y distribución por categoría. ✔
 
 ---
 
-## FASE 3 — Validación + splits (+ fine-tuning opcional) (E2) ✅ COMPLETADA
+## Fase 3 — Validación, Splits y Fine-tuning Opcional ✅ Completada
+
 **Script:** `src/qa_validate_split.py`
 
-- [x] Exportar muestra aleatoria de **300 pares** a `notebooks/validacion_humana.csv` con columnas para marcar (`correcta`, `extractiva`, `pregunta_clara`).
-- [x] **Revisión automatizada** (`--auto-review`, LLM-as-judge `mistralai/mistral-nemo` para `correcta`/`pregunta_clara` + chequeo determinístico de límite de palabra para `extractiva`) — **NO es revisión humana real**, queda documentado así en `reports/qa_quality.json` (campo `metodo`). Si en algún momento se hace la revisión humana real, basta con editar a mano el CSV y correr `--compute-quality`.
-- [x] **Bug encontrado y corregido**: 79/5175 pares (1.5%) tenían el span de respuesta cortado a mitad de palabra (ej. `"el 22 de marzo"` dentro de `"del 22 de marzo"`, o `"7"` dentro de `"78"`) — `body.find(answer)` los aceptaba por ser substring exacto, pero no eran extractivos limpios. Se agregó `src/text_utils.py` (`find_literal_answer` con `snap_to_word_boundaries`) y se repararon **sin descartar ningún par** (`qa_generate.py --repair-boundaries`); ahora aplica también a futuras generaciones.
-- [x] **Splits**: tamaños **ajustados a 5175 pares reales** (no 6000) manteniendo la proporción 6:1:1 → train **3880** / val **647** / test **648** en `qa_train.json`, `qa_val.json`, `qa_test.json`. Split a nivel **artículo** (asignación completa del artículo a un único split) para evitar fuga.
+### Tareas Ejecutadas
 
-### (Opcional/avanzado) `src/qa_finetune.py`
-- [ ] Fine-tune `deepset/xlm-roberta-base-squad2` sobre `qa_train.json` (formato SQuAD).
+- [x] Exportación de una muestra aleatoria de **300 pares** a `notebooks/validacion_humana.csv` con columnas de evaluación (`correcta`, `extractiva`, `pregunta_clara`).
+- [x] **Revisión automatizada** (`--auto-review`): LLM-as-judge (`mistralai/mistral-nemo`) para los campos `correcta` y `pregunta_clara`; verificación determinística de límites de palabra para `extractiva`. Queda explícitamente documentado en `reports/qa_quality.json` (campo `metodo`) que esta revisión **no constituye una revisión humana real**. Si se realiza una revisión manual en el futuro, bastará con editar el CSV a mano y ejecutar `--compute-quality`.
+- [x] **Corrección de bug:** 79 de 5 175 pares (1.5%) presentaban el span de respuesta truncado a mitad de palabra (p. ej. `"el 22 de marzo"` dentro de `"del 22 de marzo"`, o `"7"` dentro de `"78"`). Aunque `body.find(answer)` los aceptaba por ser substrings exactos, no eran extractivos limpios. Se implementó `src/text_utils.py` con la función `find_literal_answer` (con ajuste `snap_to_word_boundaries`) y se repararon los **5 175 pares sin descartar ninguno** (`qa_generate.py --repair-boundaries`). La corrección se aplica también a generaciones futuras.
+- [x] **Partición de datos:** ajustada a los 5 175 pares reales (no 6 000) manteniendo la proporción 6:1:1 → train **3 880** / val **647** / test **648** en `qa_train.json`, `qa_val.json` y `qa_test.json`. La partición se realiza a nivel de **artículo** (cada artículo pertenece íntegramente a un único split) para evitar fuga de información.
+
+### (Opcional/Avanzado) `src/qa_finetune.py`
+
+- [ ] Fine-tune de `deepset/xlm-roberta-base-squad2` sobre `qa_train.json` (formato SQuAD).
 - [ ] Early stopping con `qa_val.json`.
-- [ ] Evaluar en `qa_test.json` → métricas **EM** y **F1 token** en `reports/reader_metrics.json`.
-- [ ] (Opcional) Subir a HF Hub.
+- [ ] Evaluación en `qa_test.json` → métricas **EM** y **F1 token** en `reports/reader_metrics.json`.
+- [ ] (Opcional) Publicación en HF Hub.
 
-**Criterio de aceptación — verificado:**
-- 3 splits con tamaños **proporcionales a 5175 pares** (3880/647/648, ratio 6:1:1) y **sin solapamiento de artículos** (verificado por código, `assert_no_article_leakage`). ✔
-- CSV de validación generado (300 filas + header), revisado de forma automatizada: **correcta=95.0%**, **extractiva=100%**, **pregunta_clara=99.3%**. ✔
-- Verificado además sobre el dataset completo (no solo la muestra): **5175/5175 pares con límite de palabra limpio** tras la reparación. ✔
+### Criterios de Aceptación — Verificados
+
+- 3 splits con tamaños **proporcionales a 5 175 pares** (3 880/647/648, ratio 6:1:1) y **sin solapamiento de artículos** (verificado por código mediante `assert_no_article_leakage`). ✔
+- CSV de validación generado (300 filas + encabezado), revisado de forma automatizada: **correcta=95.0%**, **extractiva=100%**, **pregunta_clara=99.3%**. ✔
+- Verificación sobre el dataset completo: **5 175/5 175 pares con límite de palabra limpio** tras la reparación. ✔
 
 ---
 
-## FASE 4 — Indexación / Embeddings (E3) ✅ COMPLETADA
+## Fase 4 — Indexación y Embeddings ✅ Completada
+
 **Script:** `src/indexing.py` · **Entrada:** `data/chunks_ner.jsonl` · **Salida:** `data/faiss_index/`
 
-- [x] Embeddings con `intfloat/multilingual-e5-base` (prefijo `passage:` en chunks, `query:` en consultas — requisito del modelo E5).
-- [x] Construir índice **FAISS** (`IndexFlatIP` con vectores normalizados → coseno).
-- [x] Guardar índice + mapping `idx → {chunk_id, text, metadata, entities}` (`index.faiss` + `mapping.pkl`).
-- [x] Embeber por lotes con barra de progreso (GPU, ~5.5 min para 18 491 chunks).
+### Tareas Ejecutadas
 
-**Criterio de aceptación — verificado:**
-- Índice persistido (`data/faiss_index/`) y recargable (`load_index()` probado en el mismo run). ✔
-- Búsqueda de prueba "elecciones en Bolivia" → 5 chunks coherentes, scores 0.8695–0.8752 (balotaje presidencial, votación en el exterior, TSE, elecciones subnacionales). ✔
+- [x] Generación de embeddings con `intfloat/multilingual-e5-base` (prefijo `passage:` en chunks y `query:` en consultas, según el requisito del modelo E5).
+- [x] Construcción de índice **FAISS** (`IndexFlatIP` con vectores normalizados → similitud coseno).
+- [x] Persistencia del índice y del mapping `idx → {chunk_id, text, metadata, entities}` en los archivos `index.faiss` y `mapping.pkl`.
+- [x] Generación de embeddings por lotes con barra de progreso (GPU, ~5.5 minutos para 18 491 chunks).
+
+### Criterios de Aceptación — Verificados
+
+- Índice persistido en `data/faiss_index/` y recargable mediante `load_index()`, probado en el mismo run. ✔
+- Búsqueda de prueba "elecciones en Bolivia" → 5 chunks coherentes con scores entre 0.8695 y 0.8752 (balotaje presidencial, votación en el exterior, TSE, elecciones subnacionales). ✔
 
 ---
 
-## FASE 5 — Retriever híbrido + filtro NER (E4) ✅ COMPLETADA
+## Fase 5 — Retriever Híbrido con Filtro NER ✅ Completada
+
 **Script:** `src/retriever.py`
 
-- [x] **BM25** (`rank_bm25`) sobre el texto de todos los chunks (léxico).
-- [x] **Denso** (FAISS de FASE 4) (semántico).
-- [x] **Fusión**: **RRF** (Reciprocal Rank Fusion, k=60) sobre el top-100 candidatos de cada retriever → top-5. Se eligió RRF sobre suma ponderada de scores porque BM25 y coseno-FAISS viven en escalas no comparables; RRF solo usa rangos, evitando tener que normalizar/calibrar pesos.
-- [x] **Filtro NER**: entidades de la consulta extraídas con spaCy (mismo pipeline recortado de FASE 1); a los chunks cuyo `entities` (PER/ORG/LOC, case-insensitive, match exacto o por substring) contiene alguna entidad de la consulta se les suma un boost (+1.0) al score fusionado antes de cortar a top-k. Es un **boost priorizador**, no un filtro duro: si el NER no detecta nada o no hay coincidencias, no se excluye ningún resultado por error de NER.
-- [ ] (Opcional) Reranker cross-encoder `ms-marco` — no implementado, no es bloqueante para el criterio de aceptación.
-- [x] API: `retrieve(query: str, k=5, mode="hybrid"|"bm25"|"dense") -> list[chunk]`.
+### Tareas Ejecutadas
 
-**Criterio de aceptación — verificado:**
-- `retrieve()` operativa en los 3 modos (bm25/dense/hybrid), config seleccionable por parámetro. ✔
-- Demo (`src/retriever.py` como script): consulta sin entidad ("fútbol boliviano torneo clausura") → `entidades={}`, `boost=False` en los 5 resultados. Consulta con entidad ("Evo Morales") → `entidades={'evo morales'}`, `boost=True` y los 5 resultados quedan enfocados específicamente en Evo Morales. ✔
+- [x] **BM25** (`rank_bm25`) sobre el texto de todos los chunks (recuperación léxica).
+- [x] **Denso** (índice FAISS de Fase 4) para recuperación semántica.
+- [x] **Fusión por RRF** (Reciprocal Rank Fusion, k=60) sobre el top-100 candidatos de cada retriever → top-5 final. Se eligió RRF sobre la suma ponderada de scores porque BM25 y coseno-FAISS operan en escalas no comparables; RRF trabaja sobre rangos, eliminando la necesidad de normalización o calibración de pesos.
+- [x] **Filtro NER:** las entidades de la consulta se extraen con spaCy (mismo pipeline recortado de Fase 1); a los chunks cuyo campo `entities` (PER/ORG/LOC, sin distinción de mayúsculas, por coincidencia exacta o por substring) contiene alguna entidad de la consulta se les aplica un boost (+1.0) al score fusionado antes de cortar al top-k. Se trata de un **boost priorizador**, no de un filtro estricto: si NER no detecta ninguna entidad o no hay coincidencias, ningún resultado queda excluido por error del componente NER.
+- [ ] (Opcional) Reranker cross-encoder `ms-marco` — no implementado; no es bloqueante para los criterios de aceptación.
+- [x] API definida: `retrieve(query: str, k=5, mode="hybrid"|"bm25"|"dense") -> list[chunk]`.
+
+### Criterios de Aceptación — Verificados
+
+- `retrieve()` operativa en los 3 modos (bm25/dense/hybrid), seleccionable por parámetro. ✔
+- Demostración: consulta sin entidades ("fútbol boliviano torneo clausura") → `entidades={}`, `boost=False` en los 5 resultados; consulta con entidad ("Evo Morales") → `entidades={'evo morales'}`, `boost=True` y los 5 resultados enfocados específicamente en la entidad consultada. ✔
 
 ---
 
-## FASE 6 — Pipeline RAG + citación (E5) ✅ COMPLETADA
+## Fase 6 — Pipeline RAG con Citación ✅ Completada
+
 **Script:** `src/rag_pipeline.py`
 
-- [x] Generador: **OpenRouter** (`mistralai/mistral-nemo`, config por defecto) o **Ollama local** (`llama3.1:8b` — el modelo de Ollama realmente instalado en este entorno no es `llama3`, se corrigió `config.GEN_MODEL_OLLAMA`) — conmutable por `LLM_PROVIDER` en `.env` vía `config.get_rag_client_and_model()` (Ollama expone API compatible con OpenAI en `localhost:11434/v1`, mismo cliente `openai`).
-- [x] Construir contexto con los top-5 chunks recuperados (`retriever.retrieve()` de FASE 5).
-- [x] Prompt RAG anti-alucinación + citación obligatoria (system prompt literal del plan).
-- [x] Devolver `{respuesta, fuentes:[{title,date,url,author}]}` — `fuentes` se deriva de la metadata real de los chunks usados (no del texto libre del LLM), deduplicada por `url`.
-- [ ] (Opcional) Reescritura de consulta — no implementado, no bloqueante.
+### Tareas Ejecutadas
 
-**SYSTEM prompt RAG:**
+- [x] Generador configurado con **OpenRouter** (`mistralai/mistral-nemo`, por defecto) u **Ollama local** (`llama3.1:8b` — modelo realmente instalado en el entorno; se corrigió `config.GEN_MODEL_OLLAMA` al respecto) — conmutable mediante `LLM_PROVIDER` en `.env` a través de `config.get_rag_client_and_model()`. Ollama expone una API compatible con OpenAI en `localhost:11434/v1`, lo que permite usar el mismo cliente `openai`.
+- [x] Construcción del contexto a partir de los top-5 chunks recuperados por `retriever.retrieve()` de Fase 5.
+- [x] Prompt RAG anti-alucinación con citación obligatoria (system prompt literal del plan).
+- [x] Respuesta estructurada: `{respuesta, fuentes:[{title,date,url,author}]}`, donde `fuentes` se deriva de los metadatos reales de los chunks utilizados (no del texto libre del LLM), deduplicada por `url`.
+- [ ] (Opcional) Reescritura de consulta — no implementado; no bloqueante.
+
+**System prompt RAG:**
+
 ```
 Eres un asistente de noticias bolivianas. Responde ÚNICAMENTE basándote en los
 fragmentos de noticias proporcionados. Si la respuesta no está en los fragmentos,
@@ -267,104 +325,90 @@ Al final de tu respuesta, cita las fuentes usadas con este formato:
 [Fuente: <título> — <fecha> — <url>]
 ```
 
-**Criterio de aceptación — verificado:**
-- `answer(query)` devuelve respuesta + cita real (título/fecha/url/autor de los chunks usados). ✔
-- Pregunta fuera de corpus ("receta tradicional del ramen tonkotsu") → responde la frase de "no encontré información" y `fuentes=[]`. ✔
-- **Bug encontrado y corregido**: el LLM no siempre reproduce la frase EXACTA del prompt (parafrasea "eso" por el tema puntual, ej. "No encontré información sobre la receta tradicional del ramen... "), así que el chequeo de substring exacto no lo detectaba y devolvía fuentes igual (inconsistente). Se cambió a detección por prefijo (`startswith("no encontré información")`, case-insensitive).
+### Corrección de Bug
+
+El LLM no siempre reproducía la frase exacta del prompt (la parafraseaba, p. ej. sustituyendo "eso" por el tema puntual de la consulta). El chequeo de substring exacto no detectaba estas variaciones y devolvía fuentes de forma inconsistente. Se adoptó una detección por prefijo (`startswith("no encontré información")`, insensible a mayúsculas/minúsculas).
+
+### Criterios de Aceptación — Verificados
+
+- `answer(query)` devuelve respuesta más citación real (título, fecha, URL y autor de los chunks utilizados). ✔
+- Consulta fuera de corpus ("receta tradicional del ramen tonkotsu") → responde la frase de "no encontré información" y `fuentes=[]`. ✔
 
 ---
 
-## FASE 7 — Evaluación RAGAS + Demo Gradio (E6) ✅ COMPLETADA
+## Fase 7 — Evaluación RAGAS y Demo Gradio ✅ Completada
+
 **Scripts:** `src/evaluate_ragas.py` · `app.py`
 
-### RAGAS
-- [x] Sobre una **submuestra de 20 preguntas** de `qa_test.json` (no las 648 completas — ver nota de costo/tiempo abajo): generar respuestas RAG y evaluar con RAGAS — **Faithfulness**, **Answer Relevancy**, **Context Recall**, **Context Precision**.
-- [x] LLM-juez: en vez de `ChatOpenAI`+`LangchainLLMWrapper` (lo que rompía por una incompatibilidad real entre `ragas==0.4.3` y `langchain-community` recientes — ver bug abajo), se usó el `llm_factory` **nativo** de ragas (`ragas.llms.llm_factory(model=..., provider="openai", client=config.get_llm_client())`), que evita `langchain` por completo para el LLM. Para embeddings (que sí necesita `AnswerRelevancy`) se usó `langchain_community.embeddings.HuggingFaceEmbeddings` (interfaz `embed_query`, compatible con esa métrica).
-- [x] **Comparadas las 3 configuraciones** (reusando el retriever conmutable de FASE 5): baseline=BM25, dense=FAISS, hybrid=BM25+FAISS+boost NER (sin reranker cross-encoder, no implementado — ver FASE 5).
-- [x] Tabla comparativa guardada en `reports/ragas_results.json` + `reports/ragas_table.md`.
+### Evaluación RAGAS
 
-**Bug real encontrado y corregido:** `ragas==0.4.3` rompe al importar (`ModuleNotFoundError: langchain_community.chat_models.vertexai`) con `langchain-community>=0.4`, que eliminó ese submódulo. Se fijó `langchain-community==0.3.31` en `pyproject.toml` (versión que aún lo conserva) para poder usar `ragas` en absoluto.
+- [x] Evaluación sobre una **submuestra de 20 preguntas** de `qa_test.json` (no las 648 completas — véase nota de costo/tiempo a continuación).
+- [x] LLM juez: se utilizó el `llm_factory` **nativo** de ragas (`ragas.llms.llm_factory(model=..., provider="openai", client=config.get_llm_client())`), que evita `langchain` por completo para el LLM, en respuesta a una incompatibilidad real entre `ragas==0.4.3` y versiones recientes de `langchain-community`. Para embeddings (requeridos por `AnswerRelevancy`) se empleó `langchain_community.embeddings.HuggingFaceEmbeddings` (interfaz `embed_query`, compatible con esa métrica).
+- [x] **Comparación de tres configuraciones** (reutilizando el retriever conmutable de Fase 5): baseline=BM25, dense=FAISS, hybrid=BM25+FAISS+boost NER (sin reranker cross-encoder; véase Fase 5).
+- [x] Tabla comparativa guardada en `reports/ragas_results.json` y `reports/ragas_table.md`.
 
-**Resultado real (n=20 por config, vs. F1 de referencia ~0.35/0.45/0.55 del plan original — RAGAS no produce F1, así que esa columna se reemplaza por las 4 métricas reales):**
+**Bug encontrado y corregido:** `ragas==0.4.3` falla al importar (`ModuleNotFoundError: langchain_community.chat_models.vertexai`) con `langchain-community>=0.4`, versión que eliminó dicho submódulo. Se fijó `langchain-community==0.3.31` en `pyproject.toml` (versión que aún conserva el módulo necesario).
 
-| Config | Retriever | n | Faithfulness | Answer Relevancy | Context Recall | Context Precision |
+### Resultados RAGAS (n=20 por configuración)
+
+| Configuración | Retriever | n | Faithfulness | Answer Relevancy | Context Recall | Context Precision |
 |---|---|---|---|---|---|---|
 | Baseline | BM25 | 20 | 0.700 | 0.7398 | 0.925 | 0.7564 |
-| Dense | FAISS | 20 | 0.645 | 0.7879 | 0.900 | 0.7512 |
+| Denso | FAISS | 20 | 0.645 | 0.7879 | 0.900 | 0.7512 |
 | Híbrido | BM25+FAISS+NER | 20 | 0.6175 | 0.7948 | 0.850 | 0.7734 |
 
-**Nota honesta:** el resultado real **no** sigue la tendencia "híbrido gana en todo" que asumía el plan original. Híbrido gana en Answer Relevancy y Context Precision, pero Baseline (BM25 solo) tiene mejor Faithfulness y Context Recall en esta muestra. Con n=20 por config hay ruido estadístico real — estas diferencias (especialmente Context Recall 0.925 vs 0.85) no deberían interpretarse como una conclusión fuerte sin una muestra más grande.
+> **Nota interpretativa:** los resultados no siguen la tendencia esperada de "híbrido gana en todo". El retriever híbrido supera a los demás en Answer Relevancy y Context Precision, pero el Baseline (BM25 solo) muestra mayor Faithfulness y Context Recall en esta muestra. Con n=20 por configuración existe ruido estadístico real; las diferencias observadas (en particular, Context Recall 0.925 vs. 0.85) no deben interpretarse como conclusiones definitivas sin una muestra más amplia.
 
-**Nota de costo/tiempo:** evaluar las 648 preguntas completas de `qa_test.json` en las 3 configs habría tardado días (RAGAS hace múltiples llamadas LLM por métrica por pregunta, no 1). Un smoke test de 3 preguntas/1 config tardó ~18 min; la corrida completa de 20 preguntas × 3 configs tardó **~3.3 horas**. Se usó una submuestra de 20/config, decisión tomada con el usuario, documentada aquí para que quede claro que no es el test set completo.
+> **Nota de costo/tiempo:** la evaluación de las 648 preguntas completas de `qa_test.json` en las 3 configuraciones habría requerido varios días, dado que RAGAS realiza múltiples llamadas LLM por métrica por pregunta. Un smoke test de 3 preguntas en 1 configuración tardó ~18 minutos; la corrida completa de 20 preguntas × 3 configuraciones tardó **~3.3 horas**. Se utilizó una submuestra de 20 preguntas por configuración, decisión tomada y documentada explícitamente.
 
 ### Demo (`app.py`)
-- [x] UI Gradio: caja de pregunta + selector de modo (híbrido/denso/léxico) → respuesta + panel de fuentes citadas.
-- [x] Checkbox para mostrar chunks recuperados (debug).
 
-**Criterio de aceptación — verificado:**
-- Tabla con las 4 métricas para las 3 configs (arriba, `reports/ragas_table.md`). ✔
-- Demo Gradio levanta en local (`uv run python app.py`) y responde: validado end-to-end contra el servidor real corriendo (vía `gradio_client`, no solo llamando la función en Python) — respuesta + fuentes + chunks de debug poblados correctamente. ✔
+- [x] Interfaz Gradio: campo de pregunta + selector de modo (híbrido/denso/léxico) → respuesta + panel de fuentes citadas.
+- [x] Checkbox para visualizar los chunks recuperados (modo depuración).
 
----
+### Criterios de Aceptación — Verificados
 
-## FASE 8 — Entregables finales
-
-> **Decisión de distribución:** el README de `eldeber-dataset/` prohíbe redistribuir
-> públicamente el contenido de El Deber (los `body`/`context` de `qa_all.json` y los
-> `text` de los chunks son ese contenido). Por eso:
-> - **Repo de GitHub**: privado, o público solo con el código (sin `eldeber-dataset/`,
->   sin `data/*.json`/`*.ndjson` — ya están en `.gitignore`).
-> - **Dataset QA en HF Datasets**: subir como **privado/gated** (acceso restringido,
->   no público), no en modo abierto.
-> - **Demo Gradio / HF Spaces**: visibilidad (pública vs. privada/restringida a
->   colaboradores) a decidir en el momento de publicarla en FASE 7/8, evaluando si las
->   citas que devuelve (fragmentos cortos) son aceptables o conviene restringir acceso.
-
-- [x] **Dataset QA (SQuAD)** → **subido a Hugging Face Datasets**, privado, verificado por API (`dataset_info().private == True`): https://huggingface.co/datasets/LewisZel/eldeber-qa (train=3880/val=647/test=648). `src/prepare_hf_dataset.py --push usuario/repo`.
-- [ ] **(Opcional) Lector** fine-tuneado → no implementado (FASE 3 opcional tampoco se hizo).
-- [x] **Pipeline RAG**: código completo y comiteado en git **local** (sin remoto de GitHub — decisión explícita del usuario en esta sesión). `README.md` con instrucciones de reproducción (`uv sync`, variables de entorno, orden de scripts por fase) ya escrito.
-- [ ] **Demo Gradio** en Hugging Face Spaces — no desplegado (requiere cuenta/token HF y decisión de visibilidad). Demo local validado end-to-end en FASE 7.
-- [x] **Informe técnico**: `proyecto_final.md` no existía en el proyecto (buscado y confirmado ausente) → se escribió `INFORME.md` desde cero con resultados reales de todas las fases + tabla RAGAS.
-- [ ] **Presentación** 15 min + demo en vivo — **requisito sin confirmar**: viene del `proyecto_final.md` original, que nunca existió en este proyecto (buscado y confirmado ausente al inicio de la sesión). El usuario no tiene certeza de si su curso lo exige realmente. Queda como nota, no como entregable confirmado.
+- Tabla con las 4 métricas para las 3 configuraciones guardada en `reports/ragas_table.md`. ✔
+- Demo Gradio funcional en local (`uv run python app.py`), validado de extremo a extremo contra el servidor real (mediante `gradio_client`, no solo llamando la función en Python): respuesta, fuentes y chunks de depuración poblados correctamente. ✔
 
 ---
 
-## Backlog (post FASE 8)
+## Fase 8 — Entregables Finales
 
-🔴 **Alta prioridad**
-- [ ] Revisión humana **real** de los 300 pares de `notebooks/validacion_humana.csv` (lo que hay hoy es un proxy automatizado LLM-as-judge, documentado como tal en `reports/qa_quality.json`, no es la "validación humana" que pide el rubro original). Decisión del usuario: queda pendiente para revisión humana real (no la hace Claude). Tras revisarlo a mano: `uv run python src/qa_validate_split.py --compute-quality`.
+> **Decisión de distribución:** el README de `eldeber-dataset/` prohíbe la redistribución pública del contenido de El Deber. Los campos `body`/`context` de `qa_all.json` y los campos `text` de los chunks constituyen ese contenido. En consecuencia:
+> - El **repositorio de GitHub** se mantendrá privado, o público únicamente con el código (sin `eldeber-dataset/` ni `data/*.json`/`*.ndjson`, ya incluidos en `.gitignore`).
+> - El **dataset QA en HF Datasets** se publicará como **privado/gated** (acceso restringido), no en modo abierto.
+> - La visibilidad del **demo Gradio / HF Spaces** (pública vs. privada/restringida) se determinará al momento de la publicación en Fases 7/8, evaluando si los fragmentos citados en las respuestas son aceptables bajo los términos de uso o si conviene restringir el acceso.
 
-⚪ **Sin confirmar / requiere verificación con el syllabus real del curso**
-- [ ] **Presentación** de 15 min + demo en vivo — ver nota en FASE 8: no hay fuente que confirme que es un requisito real de este curso (venía de un `proyecto_final.md` que nunca existió). Si resulta ser un requisito real, avisar para preparar guion/slides.
-
-🟡 **Media prioridad**
-- [ ] Crear el repo remoto en GitHub (privado, o público sin `eldeber-dataset/`/`data/*.json`) y hacer el push — necesito que crees el repo y me pases la URL.
-- [ ] Desplegar `app.py` en Hugging Face Spaces (ya tenemos `HF_TOKEN`; falta decidir visibilidad pública/privada antes de subir).
-
-🟢 **Baja prioridad / opcional** (ninguno bloquea criterios de aceptación ya cumplidos)
-- [ ] Fine-tuning de `deepset/xlm-roberta-base-squad2` sobre `qa_train.json` (FASE 3 opcional) + métricas EM/F1 en `reports/reader_metrics.json` + opcional subir a HF Hub.
-- [ ] Reranker cross-encoder `ms-marco` sobre el retriever híbrido (FASE 5 opcional).
-- [ ] Reescritura de consulta con LLM antes del retrieval (FASE 6 opcional).
-- [ ] Suite de tests automatizados en `tests/` (mencionada en la estructura objetivo original, nunca implementada) — conteos/formato por fase como regresión.
+| Entregable | Estado | Detalle |
+|---|---|---|
+| Dataset QA (SQuAD) en Hugging Face | ✅ Completado | Subido como privado; verificado por API (`dataset_info().private == True`). URL: https://huggingface.co/datasets/LewisZel/eldeber-qa (train=3 880 / val=647 / test=648). Script: `src/prepare_hf_dataset.py --push usuario/repo`. |
+| Lector fine-tuneado (opcional) | ⬜ No implementado | La Fase 3 opcional tampoco fue ejecutada. |
+| Pipeline RAG | ✅ Completado | Código completo y comiteado en git local (sin remoto de GitHub — decisión explícita). `README.md` con instrucciones de reproducción (`uv sync`, variables de entorno, orden de scripts por fase). |
+| Demo Gradio en HF Spaces | ⬜ No desplegado | Requiere decisión de visibilidad y token HF. Demo local validado de extremo a extremo en Fase 7. |
+| Informe técnico | ✅ Completado | `proyecto_final.md` no existía en el proyecto (buscado y confirmado ausente); se redactó `INFORME.md` desde cero con resultados reales de todas las fases y tabla RAGAS. |
+| Presentación 15 min + demo en vivo | ⬜ Sin confirmar | Requisito sin verificar: proviene del `proyecto_final.md` original, que nunca existió en este proyecto. El carácter obligatorio de este entregable no ha sido confirmado por el usuario. Queda registrado como nota, no como entregable confirmado. |
 
 ---
 
-## Mapa de dependencias (no romper el orden)
+## Backlog (Post Fase 8)
 
-```
-FASE 0 (inspección)
-   │
-   ├──> FASE 1 (NER) ──> FASE 4 (FAISS) ──> FASE 5 (retriever) ──┐
-   │                                                              ├──> FASE 7 (RAGAS + demo) ──> FASE 8
-   └──> FASE 2 (QA gen) ──> FASE 3 (split/val) ───────────────────┤        ▲
-                                                  FASE 6 (RAG gen)─┘────────┘
-```
+### 🔴 Alta Prioridad
 
-## Reglas para Claude Code
-1. Nunca regenerar chunks: ya existen. Solo enriquecer (FASE 1).
-2. Usar los **campos reales** del esquema (`category_label`, `id`, `body`...), no los del `proyecto_final.md`.
-3. Verificar conteos al cierre de cada fase e imprimirlos.
-4. Todo artefacto generado va a `data/` o `reports/`; nunca modificar `eldeber-dataset/`.
-5. Claves/API en `.env` (no hardcodear). Crear `.env.example` con `OPENROUTER_API_KEY=` (y `LLM_PROVIDER=openrouter|ollama` para conmutar a fallback local sin código).
-6. `git commit` por fase con mensaje `feat(faseN): ...`.
-7. Si una llamada LLM falla, reintentar con backoff; nunca perder progreso ya generado.
+- [ ] **Revisión humana real** de los 300 pares de `notebooks/validacion_humana.csv`. Lo existente actualmente es un proxy automatizado LLM-as-judge, documentado como tal en `reports/qa_quality.json`, y no constituye la validación humana requerida por el criterio original. Pendiente de revisión manual. Tras completarla: `uv run python src/qa_validate_split.py --compute-quality`.
+
+### ⚪ Sin Confirmar / Requiere Verificación con el Syllabus
+
+- [ ] **Presentación de 15 minutos + demo en vivo** — véase nota en Fase 8: no existe fuente que confirme que es un requisito real del curso (provenía de un `proyecto_final.md` que nunca existió). Si se confirma como requisito obligatorio, se procederá a preparar el guion y las diapositivas.
+
+### 🟡 Media Prioridad
+
+- [ ] Creación del repositorio remoto en GitHub (privado, o público sin `eldeber-dataset/` ni `data/*.json`) y realización del push — requiere que el usuario cree el repositorio y proporcione la URL.
+- [ ] Despliegue de `app.py` en Hugging Face Spaces (el `HF_TOKEN` ya está disponible; falta definir la visibilidad pública/privada antes de subir).
+
+### 🟢 Baja Prioridad / Opcional
+
+- [ ] Fine-tuning de `deepset/xlm-roberta-base-squad2` sobre `qa_train.json` (Fase 3 opcional) + métricas EM/F1 en `reports/reader_metrics.json` + publicación opcional en HF Hub.
+- [ ] Reranker cross-encoder `ms-marco` sobre el retriever híbrido (Fase 5 opcional).
+- [ ] Reescritura de consulta con LLM previo al retrieval (Fase 6 opcional).
+- [ ] Suite de tests automatizados en `tests/` (mencionada en la estructura objetivo original, nunca implementada) — verificaciones de conteos y formato por fase como regresión.
