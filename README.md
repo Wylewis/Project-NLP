@@ -64,8 +64,6 @@ NLP/
 ├── pyproject.toml                # dependencias del proyecto (uv)
 ├── .env.example                  # plantilla de variables de entorno
 ├── INFORME.md                    # informe técnico completo con resultados reales
-├── PLANNING.md                   # documento de ejecución por fases con checkboxes
-└── RESUMEN_EQUIPO.md             # guía por integrante (E1–E6)
 ```
 
 ---
